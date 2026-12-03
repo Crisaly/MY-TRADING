@@ -349,6 +349,9 @@ body.domOn #dom{display:flex}
 <dialog id="indDlg"><form method="dialog"><h3>Indicators</h3>
   <label>Moving average (SMA) <input type="checkbox" id="smaOn"></label><label>SMA length <input type="number" id="smaN" value="50" min="2"></label>
   <label>Exponential average (EMA) <input type="checkbox" id="emaOn"></label><label>EMA length <input type="number" id="emaN" value="20" min="2"></label>
+  <label>GMMA – 12 EMAs (green short / red long) <input type="checkbox" id="gmmaOn"></label>
+  <label>EMA 50 / 200 <input type="checkbox" id="e50On"></label>
+  <label>Color candles by GMMA strength <input type="checkbox" id="gmmaCol"></label>
   <label>Volume <input type="checkbox" id="volOn"></label>
   <label>Volume profile (POC / VAH / VAL) <input type="checkbox" id="vpOn"></label>
   <label>Profile range <select id="vpMode"><option value="visible">Visible range<option value="session">Daily session (UTC)</select></label>
@@ -447,7 +450,7 @@ const PANE = (() => { const v = new URLSearchParams(location.search).get('pane')
 const CFGKEY = PANE ? 'cfg_p' + PANE : 'cfg';
 if (PANE != null) { document.body.classList.add('pane'); if (new URLSearchParams(location.search).get('tight')) document.body.classList.add('tight'); }
 const cfg = Object.assign({symbol:'BTCUSDT', tf:'1d', ctype:'candle', up:'#d6d6d6', dn:'#f29d38', grid:false, log:false, dark:false,
-  smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
+  gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
 /* timeframes: Binance-native intervals are fetched directly; any custom one (7s, 7m, 90m, 5h, 3d, 2w …) is built by aggregating a smaller native interval */
 const NATIVE = {'1s':1e3,'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'6h':216e5,'8h':288e5,'12h':432e5,'1d':864e5,'3d':2592e5,'1w':6048e5};
 const UNIT = {s:1e3, m:6e4, h:36e5, d:864e5, w:6048e5};
@@ -535,12 +538,26 @@ async function loadChart() {
     if (!d.length) throw new Error('No data');
     data = d; view = data; message('');
     barW = defW();
-    if (keep) { view = []; message('Restoring replay…'); await replayResume(keep, g); if (g !== gen) return; message(''); } else goLatest();
+    if (keep) { view = []; message('Restoring replay…'); await replayResume(keep, g); if (g !== gen) return; message(''); } else { await loadForDrawings(g); if (g !== gen) return; goLatest(); }
     connect(g);
   } catch (e) {
     if (g !== gen) return;
     message('Could not load ' + cfg.symbol + ': ' + e.message + '. Check the symbol and your connection.');
   }
+}
+/* smaller timeframes only load ~1000 candles, so drawings made on a bigger timeframe sit before the first candle and look missing/misplaced: load older history until the earliest drawing is covered */
+async function loadForDrawings(g) {
+  if (!drawings.length || !data.length) return;
+  const minT = Math.min(...drawings.flatMap(d => d.pts.map(p => p.t)).filter(Number.isFinite));
+  if (!Number.isFinite(minT) || data[0].t <= minT) return;
+  const step = TFMS[cfg.tf];
+  if ((data[0].t - minT) / step > 40000) { toast('Some drawings are too far back to show on ' + cfg.tf + ' – switch to a bigger timeframe to see them.'); return; }
+  message('Loading history for your drawings…');
+  for (let n = 0; n < 40 && g === gen && data.length && data[0].t > minT && !noMore; n++) {
+    const before = data.length; await loadOlder();
+    if (data.length === before) break;
+  }
+  if (g === gen) message('');
 }
 function goLatest() { right = view.length - 1 + Math.max(5, PW() / barW * .4); yAuto = true; render(); }
 
@@ -642,6 +659,19 @@ const fullDate = t => { const p = dparts(t); return `${p.d} ${MON[p.m]} ${p.y}` 
 /* ---------- indicators ---------- */
 function sma(d, n) { let s = 0; return d.map((c,i) => { s += c.c; if (i >= n) s -= d[i-n].c; return i >= n-1 ? s/n : null; }); }
 function ema(d, n) { const k = 2/(n+1); let e; return d.map((c,i) => { e = i ? c.c*k + e*(1-k) : c.c; return i >= n-1 ? e : null; }); }
+const GS = [3,5,8,10,12,15], GL = [30,35,40,45,50,60], GCOL = v => v > 80 ? '#26a65b' : v > 60 ? '#9be22b' : v > 40 ? '#f2d21b' : v > 20 ? '#f29d38' : '#e0484d';
+let gmmaMemo = null;
+function gmma() {   // 6 short + 6 long EMAs, plus per-candle strength = % of the 36 short>long pairs that are bullish (cached)
+  const n = view.length, key = n + '|' + (n ? view[0].t + '|' + view[n-1].c : '');
+  if (gmmaMemo && gmmaMemo.key === key) return gmmaMemo;
+  const S = GS.map(k => ema(view, k)), L = GL.map(k => ema(view, k)), col = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) {
+    if (L.some(a => a[i] == null)) continue;
+    let b = 0; for (const a of S) for (const l of L) if (a[i] > l[i]) b++;
+    col[i] = GCOL(b / 36 * 100);
+  }
+  return gmmaMemo = {key, S, L, col};
+}
 function heikin(d) { let po, pc; return d.map((c,i) => { const hc = (c.o+c.h+c.l+c.c)/4, ho = i ? (po+pc)/2 : (c.o+c.c)/2; po = ho; pc = hc; return {t:c.t,o:ho,c:hc,h:Math.max(c.h,ho,hc),l:Math.min(c.l,ho,hc),v:c.v}; }); }
 
 /* ---------- drawing the chart ---------- */
@@ -719,13 +749,13 @@ function paint() {
     for (let i = first; i <= last; i++) i === first ? ctx.moveTo(X(i),Y(view[i].c)) : ctx.lineTo(X(i),Y(view[i].c));
     ctx.stroke(); ctx.lineWidth = 1;
   } else for (let i = first; i <= last; i++) {
-    const c = shown[i], x = Math.round(X(i))+.5, up = cfg.prevClose && i > 0 ? c.c >= shown[i-1].c : c.c >= c.o, col = up ? cfg.up : cfg.dn;
+    const c = shown[i], x = Math.round(X(i))+.5, up = cfg.prevClose && i > 0 ? c.c >= shown[i-1].c : c.c >= c.o, gc = cfg.gmmaCol ? gmma().col[i] : null, col = gc || (up ? cfg.up : cfg.dn);
     if (cfg.ctype === 'footprint' && drawFP(i, c)) continue;
-    if (cfg.ctype === 'bars') { ctx.strokeStyle = up ? '#8a8f99' : cfg.dn; ctx.lineWidth = 1.5; line(x,Y(c.h),x,Y(c.l)); line(x-bw/2,Y(c.o),x,Y(c.o)); line(x,Y(c.c),x+bw/2,Y(c.c)); ctx.lineWidth = 1; continue; }
-    if (cfg.wickOn !== false) { ctx.strokeStyle = (up ? cfg.upWick : cfg.dnWick) || edge; line(x,Y(c.h),x,Y(c.l)); }
+    if (cfg.ctype === 'bars') { ctx.strokeStyle = gc || (up ? '#8a8f99' : cfg.dn); ctx.lineWidth = 1.5; line(x,Y(c.h),x,Y(c.l)); line(x-bw/2,Y(c.o),x,Y(c.o)); line(x,Y(c.c),x+bw/2,Y(c.c)); ctx.lineWidth = 1; continue; }
+    if (cfg.wickOn !== false) { ctx.strokeStyle = gc || (up ? cfg.upWick : cfg.dnWick) || edge; line(x,Y(c.h),x,Y(c.l)); }
     const top = Y(Math.max(c.o,c.c)), h = Math.max(1, Y(Math.min(c.o,c.c)) - top);
     if (cfg.bodyOn !== false) { ctx.fillStyle = cfg.ctype === 'hollow' && up ? bg : col; ctx.fillRect(x-bw/2, top, bw, h); }
-    if (cfg.borderOn !== false && bw > 2) { ctx.strokeStyle = (up ? cfg.upBorder : cfg.dnBorder) || edge; ctx.strokeRect(x-bw/2, top, bw, h); }
+    if (cfg.borderOn !== false && bw > 2) { ctx.strokeStyle = gc || (up ? cfg.upBorder : cfg.dnBorder) || edge; ctx.strokeRect(x-bw/2, top, bw, h); }
   }
   for (const [on, fn, n, col] of [[cfg.smaOn,sma,cfg.smaN,'#2962ff'],[cfg.emaOn,ema,cfg.emaN,'#9c27b0']]) {
     if (!on) continue;
@@ -733,6 +763,11 @@ function paint() {
     for (let i = first; i <= last; i++) { if (v[i] == null) continue; pen ? ctx.lineTo(X(i),Y(v[i])) : ctx.moveTo(X(i),Y(v[i])); pen = true; }
     ctx.stroke(); ctx.lineWidth = 1;
   }
+  const plotLines = (arrs, col, w) => { for (const v of arrs) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); let pen = false;
+    for (let i = first; i <= last; i++) { if (v[i] == null) continue; pen ? ctx.lineTo(X(i),Y(v[i])) : ctx.moveTo(X(i),Y(v[i])); pen = true; }
+    ctx.stroke(); } ctx.lineWidth = 1; };
+  if (cfg.gmmaOn) { const g = gmma(); plotLines(g.S, '#26a65b', 1); plotLines(g.L, '#e0484d', 1); }
+  if (cfg.e50On) plotLines([ema(view, 50)], '#2962ff', 2), plotLines([ema(view, 200)], '#e0484d', 2);
   POSTAGS.length = 0;
   if (!hidden) drawings.forEach(d => { if (vis(d)) drawShape(d, d === selected || multi.includes(d), fg); });
   if (draft) drawShape(draft, true, fg);
@@ -758,7 +793,7 @@ function paint() {
   const hi = hover ? Math.round(I(hover.x)) : view.length-1, c = view[hi] || lc, ch = (c.c-c.o)/c.o*100;
   const stBase = !cfg.stShow ? '' : [cfg.stSym !== false ? `${cfg.symbol} · ${$('tf').selectedOptions[0].text}` : '', cfg.stOhlc !== false ? `O ${fmt(c.o)}  H ${fmt(c.h)}  L ${fmt(c.l)}  C ${fmt(c.c)}` : '', cfg.stChg !== false ? `(${ch>=0?'+':''}${ch.toFixed(2)}%)` : '', cfg.stVol ? `Vol ${fmtQ(c.v)}` : ''].filter(Boolean).join('  ');
   $('legend').textContent = (stBase
-    + (cfg.smaOn ? `  · SMA ${cfg.smaN}` : '') + (cfg.emaOn ? `  · EMA ${cfg.emaN}` : '') + (replay ? '  · REPLAY' : '') + fpLegend(hi) + hmLegend()).replace(/^\s*·\s*/, '');
+    + (cfg.smaOn ? `  · SMA ${cfg.smaN}` : '') + (cfg.emaOn ? `  · EMA ${cfg.emaN}` : '') + (cfg.gmmaOn ? '  · GMMA' : '') + (cfg.e50On ? '  · EMA 50/200' : '') + (cfg.gmmaCol ? '  · GMMA colors' : '') + (replay ? '  · REPLAY' : '') + fpLegend(hi) + hmLegend()).replace(/^\s*·\s*/, '');
   updateDrawBar();
 }
 
@@ -1179,7 +1214,7 @@ function bind(id, key, def, kind) {   // control <-> cfg[key]; def may be a func
   };
 }
 const EDGE = () => cfg.dark ? '#d1d4dc' : '#000000';
-[['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
+[['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
  ['pcOn','prevClose',false],['bdyOn','bodyOn',true],['bdOn','borderOn',true],['wkOn','wickOn',true],['bdUp','upBorder',EDGE],['bdDn','dnBorder',EDGE],['wkUp','upWick',EDGE],['wkDn','dnWick',EDGE],
  ['prec','prec','default'],['tz','tz','local'],
  ['stShow','stShow',false],['stSym','stSym',true],['stOhlc','stOhlc',true],['stChg','stChg',true],['stVol','stVol',false],
