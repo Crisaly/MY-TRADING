@@ -886,10 +886,10 @@ function paint() {
     const c = shown[i], x = Math.round(X(i))+.5, up = cfg.prevClose && i > 0 ? c.c >= shown[i-1].c : c.c >= c.o, gc = (cfg.insRed && i > 0 && c.h <= shown[i-1].h && c.l >= shown[i-1].l ? '#f23645' : null) || (cfg.ribCol ? rib().col[i] : null) || (cfg.gmmaCol ? gmma().col[i] : null), col = gc || (up ? cfg.up : cfg.dn);
     if (cfg.ctype === 'footprint' && drawFP(i, c)) continue;
     if (cfg.ctype === 'bars') { ctx.strokeStyle = gc || (up ? '#8a8f99' : cfg.dn); ctx.lineWidth = 1.5; line(x,Y(c.h),x,Y(c.l)); line(x-bw/2,Y(c.o),x,Y(c.o)); line(x,Y(c.c),x+bw/2,Y(c.c)); ctx.lineWidth = 1; continue; }
-    if (cfg.wickOn !== false) { ctx.strokeStyle = gc || (up ? cfg.upWick : cfg.dnWick) || edge; line(x,Y(c.h),x,Y(c.l)); }
+    if (cfg.wickOn !== false) { ctx.strokeStyle = gc ? '#000000' : (up ? cfg.upWick : cfg.dnWick) || edge; line(x,Y(c.h),x,Y(c.l)); }
     const top = Y(Math.max(c.o,c.c)), h = Math.max(1, Y(Math.min(c.o,c.c)) - top);
     if (cfg.bodyOn !== false) { ctx.fillStyle = cfg.ctype === 'hollow' && up ? bg : col; ctx.fillRect(x-bw/2, top, bw, h); }
-    if (cfg.borderOn !== false && bw > 2) { ctx.strokeStyle = gc || (up ? cfg.upBorder : cfg.dnBorder) || edge; ctx.strokeRect(x-bw/2, top, bw, h); }
+    if (cfg.borderOn !== false && bw > 2) { ctx.strokeStyle = gc ? '#000000' : (up ? cfg.upBorder : cfg.dnBorder) || edge; ctx.strokeRect(x-bw/2, top, bw, h); }
   }
   for (const [on, fn, n, col] of [[cfg.smaOn,sma,cfg.smaN,'#2962ff'],[cfg.emaOn,ema,cfg.emaN,'#9c27b0']]) {
     if (!on) continue;
