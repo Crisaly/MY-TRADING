@@ -535,7 +535,21 @@ async function klines(sym, tf, extra = '') {
 function message(text) { $('msg').textContent = text || ''; $('msg').style.display = text ? 'block' : 'none'; }
 function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
 
+let viewState = null;   // symbol + timeframe of the candles on screen
+/* like TradingView: changing the timeframe keeps the time window you were looking at (unless you were at the live edge) */
+function captureWindow() {
+  const n = view.length; if (!viewState || viewState.sym !== cfg.symbol || n < 2 || replay) return null;
+  const os = TFMS[viewState.tf], iR = right, iL = I(0); if (iR >= n - 1) return null;   // at the live edge: stay there
+  const at = i => i >= n - 1 ? view[n-1].t + (i - n + 1) * os : i <= 0 ? view[0].t + i * os : i2t(i);
+  return {tR: at(iR), tL: at(iL)};
+}
+async function ensureWindow(tL, g) {
+  const step = TFMS[cfg.tf];
+  if (data.length && (data[0].t - tL) / step > 40000) { toast('That part of the chart is too far back for ' + cfg.tf + ' – switch to a bigger timeframe to see it.'); return; }
+  for (let n = 0; n < 40 && g === gen && data.length && data[0].t > tL && !noMore; n++) { const before = data.length; await loadOlder(); if (data.length === before) break; }
+}
 async function loadChart() {
+  const win = captureWindow();
   const g = ++gen;
   const keep = replay && !replay.picking && replay.sym === cfg.symbol ? {T:replay.T, playing:!!playTimer} : null;   // changing timeframe keeps the replay point
   if (keep) { pause(); replay = null; } else stopReplay();
@@ -548,9 +562,12 @@ async function loadChart() {
     const d = await klinesTf(cfg.symbol, cfg.tf);
     if (g !== gen) return;
     if (!d.length) throw new Error('No data');
-    data = d; view = data; message('');
+    data = d; view = data; message(''); viewState = {sym: cfg.symbol, tf: cfg.tf};
     barW = defW();
-    if (keep) { view = []; message('Restoring replay…'); await replayResume(keep, g); if (g !== gen) return; message(''); } else { await loadForDrawings(g); if (g !== gen) return; goLatest(); }
+    if (keep) { view = []; message('Restoring replay…'); await replayResume(keep, g); if (g !== gen) return; message(''); } else if (win) {
+      message('Loading history…'); await ensureWindow(win.tL, g); if (g !== gen) return; message('');
+      barW = clampW(PW() / Math.max(2, (win.tR - win.tL) / TFMS[cfg.tf])); right = Math.max(5, t2i(win.tR)); yAuto = true; render();
+    } else { await loadForDrawings(g); if (g !== gen) return; goLatest(); }
     connect(g); htfFetch(); uniFetch();
   } catch (e) {
     if (g !== gen) return;
