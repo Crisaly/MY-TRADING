@@ -1213,12 +1213,13 @@ const pos = e => { const r = cv.getBoundingClientRect(); return {x:e.clientX-r.l
 const ONE = ['hline','hray','vline','text','cross'];
 cv.addEventListener('pointerdown', e => {
   if (e.button > 0 || !view.length) return;
-  cv.setPointerCapture(e.pointerId);
+  try { cv.setPointerCapture(e.pointerId); } catch {}
+  if (e.pointerType === 'mouse') { pointers.clear(); pinch = null; }   // a mouse is never a pinch: forget any stale pointer so clicks always work
   const m = pos(e);
-  const chip = offChips.find(c => m.x >= c.x && m.x <= c.x + c.w && m.y >= c.y && m.y <= c.y + c.h);
+  const chip = tool === 'cursor' && offChips.find(c => m.x >= c.x && m.x <= c.x + c.w && m.y >= c.y && m.y <= c.y + c.h);
   if (chip) { e.preventDefault(); jumpTo(chip.t); return; }
   pointers.set(e.pointerId, m); hover = m;
-  if (pointers.size === 2) { const [a,b] = [...pointers.values()]; pinch = {d:Math.hypot(a.x-b.x,a.y-b.y)||1, w:barW}; drag = null; if (draft && draft.type === 'brush') draft = null; return; }
+  if (e.pointerType !== 'mouse' && pointers.size === 2) { const [a,b] = [...pointers.values()]; pinch = {d:Math.hypot(a.x-b.x,a.y-b.y)||1, w:barW}; drag = null; if (draft && draft.type === 'brush') draft = null; return; }
   if (m.x > PW()) { drag = {mode:'yscale', y:m.y, a:tr(yMin), b:tr(yMax)}; yAuto = false; return; }
   if (m.y > PH()) { drag = {mode:'xscale', x:m.x, w:barW}; return; }
   if (replay && replay.picking) { startReplayAt(Math.round(I(m.x))); return; }
