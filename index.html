@@ -539,14 +539,23 @@ let viewState = null;   // symbol + timeframe of the candles on screen
 /* like TradingView: changing the timeframe keeps the time window you were looking at (unless you were at the live edge) */
 function captureWindow() {
   const n = view.length; if (!viewState || viewState.sym !== cfg.symbol || n < 2 || replay) return null;
-  const os = TFMS[viewState.tf], iR = right, iL = I(0); if (iR >= n - 1) return null;   // at the live edge: stay there
+  const os = TFMS[viewState.tf], iR = right, iL = I(0), atEdge = iR >= n - 1;
   const at = i => i >= n - 1 ? view[n-1].t + (i - n + 1) * os : i <= 0 ? view[0].t + i * os : i2t(i);
-  return {tR: at(iR), tL: at(iL)};
+  const tR = at(iR), tL = at(iL);
+  // drawings that sit inside the window you are looking at: keep them in view after the switch
+  let fL = Infinity, fR = -Infinity;
+  for (const d of drawings) { if (!vis(d) || d.type === 'hline' || !d.pts.length) continue;
+    const ts = d.pts.map(p => p.t), lo = Math.min(...ts), hi = Math.max(...ts);
+    if (hi >= tL && lo <= tR) { fL = Math.min(fL, Math.max(lo, tL)); fR = Math.max(fR, Math.min(hi, tR)); } }
+  const focus = fL <= fR ? (fL + fR) / 2 : null;
+  if (atEdge && focus == null) return null;   // at the live edge with no drawings in sight: just show the latest candles
+  return {tR, tL, focus};
 }
-async function ensureWindow(tL, g) {
+async function ensureWindow(tL, g) {   // load history back to tL; false if that is too far back to load
   const step = TFMS[cfg.tf];
-  if (data.length && (data[0].t - tL) / step > 40000) { toast('That part of the chart is too far back for ' + cfg.tf + ' – switch to a bigger timeframe to see it.'); return; }
+  if (data.length && (data[0].t - tL) / step > 40000) return false;
   for (let n = 0; n < 40 && g === gen && data.length && data[0].t > tL && !noMore; n++) { const before = data.length; await loadOlder(); if (data.length === before) break; }
+  return noMore || (data.length > 0 && data[0].t <= tL);
 }
 async function loadChart() {
   const win = captureWindow();
@@ -565,8 +574,15 @@ async function loadChart() {
     data = d; view = data; message(''); viewState = {sym: cfg.symbol, tf: cfg.tf};
     barW = defW();
     if (keep) { view = []; message('Restoring replay…'); await replayResume(keep, g); if (g !== gen) return; message(''); } else if (win) {
-      message('Loading history…'); await ensureWindow(win.tL, g); if (g !== gen) return; message('');
-      barW = clampW(PW() / Math.max(2, (win.tR - win.tL) / TFMS[cfg.tf])); right = Math.max(5, t2i(win.tR)); yAuto = true; render();
+      const step = TFMS[cfg.tf], maxBars = PW() / 1.5, bars = (win.tR - win.tL) / step, last = data[data.length - 1].t;
+      let tL = win.tL, tR = win.tR, w;
+      if (bars > maxBars || bars < 40) {   // too many (or too few) candles for the old window: centre on the drawings and don't scroll past the live edge
+        const nb = bars > maxBars ? maxBars : 40, c = win.focus ?? (tL + tR) / 2; tL = c - nb * step / 2; tR = c + nb * step / 2;
+        if (tR > last + 5 * step) { tL -= tR - (last + 5 * step); tR = last + 5 * step; } w = PW() / nb;
+      } else w = PW() / bars;
+      message('Loading history…'); const ok = await ensureWindow(tL, g); if (g !== gen) return; message('');
+      if (ok) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); }
+      else { toast('Your drawings are too far back to show on ' + cfg.tf + ' – zoom out or use a bigger timeframe.'); goLatest(); }
     } else { await loadForDrawings(g); if (g !== gen) return; goLatest(); }
     connect(g); htfFetch(); uniFetch();
   } catch (e) {
