@@ -535,7 +535,7 @@ async function klines(sym, tf, extra = '') {
 function message(text) { $('msg').textContent = text || ''; $('msg').style.display = text ? 'block' : 'none'; }
 function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
 
-let viewState = null;   // symbol + timeframe of the candles on screen
+let viewState = null, offChips = [];   // symbol + timeframe of the candles on screen
 /* like TradingView: changing the timeframe keeps the time window you were looking at (unless you were at the live edge) */
 function captureWindow() {
   const n = view.length; if (!viewState || viewState.sym !== cfg.symbol || n < 2 || replay) return null;
@@ -551,11 +551,16 @@ function captureWindow() {
   if (atEdge && focus == null) return null;   // at the live edge with no drawings in sight: just show the latest candles
   return {tR, tL, focus};
 }
-async function ensureWindow(tL, g) {   // load history back to tL; false if that is too far back to load
-  const step = TFMS[cfg.tf];
-  if (data.length && (data[0].t - tL) / step > 40000) return false;
+const MAXLOAD = 30000;   // most candles that may be fetched to reach a drawing / window
+async function fillHistory(tL, g) {   // runs in the background: older candles are added (and drawn) page by page, the chart stays usable
   for (let n = 0; n < 40 && g === gen && data.length && data[0].t > tL && !noMore; n++) { const before = data.length; await loadOlder(); if (data.length === before) break; }
-  return noMore || (data.length > 0 && data[0].t <= tL);
+}
+const tooFar = tL => data.length && (data[0].t - tL) / TFMS[cfg.tf] > MAXLOAD;
+async function jumpTo(t) {   // centre the chart on a time (used by the off-screen drawing markers)
+  const step = TFMS[cfg.tf], span = PW() / barW, g = gen, tL = t - span * step;
+  if (tooFar(tL)) { toast('That is too far back on ' + cfg.tf + ' – use a bigger timeframe to see it.'); return; }
+  right = t2i(t) + span / 2; yAuto = true; render();
+  await fillHistory(tL, g); if (g !== gen) return; right = t2i(t) + span / 2; render();
 }
 async function loadChart() {
   const win = captureWindow();
@@ -580,10 +585,9 @@ async function loadChart() {
         const nb = bars > maxBars ? maxBars : 40, c = win.focus ?? (tL + tR) / 2; tL = c - nb * step / 2; tR = c + nb * step / 2;
         if (tR > last + 5 * step) { tL -= tR - (last + 5 * step); tR = last + 5 * step; } w = PW() / nb;
       } else w = PW() / bars;
-      message('Loading history…'); const ok = await ensureWindow(tL, g); if (g !== gen) return; message('');
-      if (ok) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); }
-      else { toast('Your drawings are too far back to show on ' + cfg.tf + ' – zoom out or use a bigger timeframe.'); goLatest(); }
-    } else { await loadForDrawings(g); if (g !== gen) return; goLatest(); }
+      if (!tooFar(tL)) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); fillHistory(tL, g); }
+      else { toast('Your drawings are too far back to show on ' + cfg.tf + ' – use the markers or a bigger timeframe.'); goLatest(); }
+    } else { goLatest(); loadForDrawings(g); }
     connect(g); htfFetch(); uniFetch();
   } catch (e) {
     if (g !== gen) return;
@@ -591,18 +595,11 @@ async function loadChart() {
   }
 }
 /* smaller timeframes only load ~1000 candles, so drawings made on a bigger timeframe sit before the first candle and look missing/misplaced: load older history until the earliest drawing is covered */
-async function loadForDrawings(g) {
+async function loadForDrawings(g) {   // background: fetch older candles so earlier drawings can be scrolled to
   if (!drawings.length || !data.length) return;
   const minT = Math.min(...drawings.flatMap(d => d.pts.map(p => p.t)).filter(Number.isFinite));
-  if (!Number.isFinite(minT) || data[0].t <= minT) return;
-  const step = TFMS[cfg.tf];
-  if ((data[0].t - minT) / step > 40000) { toast('Some drawings are too far back to show on ' + cfg.tf + ' – switch to a bigger timeframe to see them.'); return; }
-  message('Loading history for your drawings…');
-  for (let n = 0; n < 40 && g === gen && data.length && data[0].t > minT && !noMore; n++) {
-    const before = data.length; await loadOlder();
-    if (data.length === before) break;
-  }
-  if (g === gen) message('');
+  if (!Number.isFinite(minT) || data[0].t <= minT || tooFar(minT)) return;
+  await fillHistory(minT, g);
 }
 function goLatest() { right = view.length - 1 + Math.max(5, PW() / barW * .4, cfg.htfOn ? HTF_OFF + htfCount() * HTF_PITCH + 2 : 0); yAuto = true; render(); }
 
@@ -965,6 +962,19 @@ function paint() {
   }
   POSTAGS.length = 0;
   if (!hidden) drawings.forEach(d => { if (vis(d)) drawShape(d, d === selected || multi.includes(d), fg); });
+  offChips = [];
+  if (!hidden) {   // small pills at the chart edges when drawings exist but lie outside the visible time range (typical on small timeframes)
+    const Ls = [], Rs = [];
+    for (const d of drawings) { if (!vis(d) || d.type === 'hline' || !d.pts.length) continue;
+      const xs = d.pts.map(p => sx(p)), ts = d.pts.map(p => p.t);
+      if (Math.max(...xs) < 0) Ls.push(Math.max(...ts)); else if (Math.min(...xs) > PW()) Rs.push(Math.min(...ts)); }
+    const pill = (txt, x, y, side, t) => { ctx.font = '600 12px -apple-system,sans-serif'; const w = ctx.measureText(txt).width + 18, h = 24, px = side < 0 ? x : x - w;
+      ctx.fillStyle = 'rgba(41,98,255,.92)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(px, y, w, h, 12) : ctx.rect(px, y, w, h); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(txt, px + 9, y + h / 2 + .5); ctx.textBaseline = 'alphabetic';
+      offChips.push({x: px, y, w, h, t}); };
+    if (Ls.length) pill(`◀ ${Ls.length} drawing${Ls.length > 1 ? 's' : ''}`, 10, PH() * .3, -1, Math.max(...Ls));
+    if (Rs.length) pill(`${Rs.length} drawing${Rs.length > 1 ? 's' : ''} ▶`, PW() - 10, PH() * .3, 1, Math.min(...Rs));
+  }
   if (draft) drawShape(draft, true, fg);
   ctx.restore();
 
@@ -1204,7 +1214,10 @@ const ONE = ['hline','hray','vline','text','cross'];
 cv.addEventListener('pointerdown', e => {
   if (e.button > 0 || !view.length) return;
   cv.setPointerCapture(e.pointerId);
-  const m = pos(e); pointers.set(e.pointerId, m); hover = m;
+  const m = pos(e);
+  const chip = offChips.find(c => m.x >= c.x && m.x <= c.x + c.w && m.y >= c.y && m.y <= c.y + c.h);
+  if (chip) { e.preventDefault(); jumpTo(chip.t); return; }
+  pointers.set(e.pointerId, m); hover = m;
   if (pointers.size === 2) { const [a,b] = [...pointers.values()]; pinch = {d:Math.hypot(a.x-b.x,a.y-b.y)||1, w:barW}; drag = null; if (draft && draft.type === 'brush') draft = null; return; }
   if (m.x > PW()) { drag = {mode:'yscale', y:m.y, a:tr(yMin), b:tr(yMax)}; yAuto = false; return; }
   if (m.y > PH()) { drag = {mode:'xscale', x:m.x, w:barW}; return; }
