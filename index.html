@@ -581,7 +581,7 @@ function captureWindow() {
     if (hi >= tL && lo <= tR) { fL = Math.min(fL, Math.max(lo, tL)); fR = Math.max(fR, Math.min(hi, tR)); } }
   const focus = fL <= fR ? (fL + fR) / 2 : null;
   if (atEdge && focus == null) return null;   // at the live edge with no drawings in sight: just show the latest candles
-  return {tR, tL, focus};
+  return {tR, tL, focus, fL: fL <= fR ? fL : null, fR: fL <= fR ? fR : null};
 }
 const MAXLOAD = 300000;   // most candles that may be fetched to reach a drawing / window (about 3.5 days of 1s, 7 months of 1m, 8 years of 15m)
 async function loadOlderBatch(pages) {   // several older pages at once (native timeframes): much faster than one page at a time
@@ -631,7 +631,9 @@ async function loadChart() {
       const step = TFMS[cfg.tf], maxBars = PW() / 4, bars = (win.tR - win.tL) / step, last = data[data.length - 1].t;
       let tL = win.tL, tR = win.tR, w;
       if (bars > maxBars || bars < 40) {   // too many (or too few) candles for the old window: centre on the drawings and don't scroll past the live edge
-        const nb = bars > maxBars ? maxBars : 40, c = win.focus ?? (tL + tR) / 2; tL = c - nb * step / 2; tR = c + nb * step / 2;
+        const nb = bars > maxBars ? maxBars : 40, span = nb * step, c = win.focus ?? (tL + tR) / 2;
+        if (win.fL != null && win.fR - win.fL > span * .8) { tR = win.fR + span * .1; tL = tR - span; }   // they don't all fit: show the most recent ones
+        else { tL = c - span / 2; tR = c + span / 2; }
         if (tR > last + 5 * step) { tL -= tR - (last + 5 * step); tR = last + 5 * step; } w = PW() / nb;
       } else w = PW() / bars;
       if (!tooFar(tL)) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); fillHistory(tL, g).then(() => loadForDrawings(g)); }
