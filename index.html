@@ -581,7 +581,7 @@ function captureWindow() {
     if (hi >= tL && lo <= tR) { fL = Math.min(fL, Math.max(lo, tL)); fR = Math.max(fR, Math.min(hi, tR)); } }
   const focus = fL <= fR ? (fL + fR) / 2 : null;
   if (atEdge && focus == null) return null;   // at the live edge with no drawings in sight: just show the latest candles
-  return {tR, tL, focus, fL: fL <= fR ? fL : null, fR: fL <= fR ? fR : null};
+  return {tR, tL, focus};
 }
 const MAXLOAD = 300000;   // most candles that may be fetched to reach a drawing / window (about 3.5 days of 1s, 7 months of 1m, 8 years of 15m)
 async function loadOlderBatch(pages) {   // several older pages at once (native timeframes): much faster than one page at a time
@@ -631,9 +631,7 @@ async function loadChart() {
       const step = TFMS[cfg.tf], maxBars = PW() / 4, bars = (win.tR - win.tL) / step, last = data[data.length - 1].t;
       let tL = win.tL, tR = win.tR, w;
       if (bars > maxBars || bars < 40) {   // too many (or too few) candles for the old window: centre on the drawings and don't scroll past the live edge
-        const nb = bars > maxBars ? maxBars : 40, span = nb * step, c = win.focus ?? (tL + tR) / 2;
-        if (win.fL != null && win.fR - win.fL > span * .8) { tR = win.fR + span * .1; tL = tR - span; }   // they don't all fit: show the most recent ones
-        else { tL = c - span / 2; tR = c + span / 2; }
+        const nb = bars > maxBars ? maxBars : 40, c = win.focus ?? (tL + tR) / 2; tL = c - nb * step / 2; tR = c + nb * step / 2;
         if (tR > last + 5 * step) { tL -= tR - (last + 5 * step); tR = last + 5 * step; } w = PW() / nb;
       } else w = PW() / bars;
       if (!tooFar(tL)) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); fillHistory(tL, g).then(() => loadForDrawings(g)); }
@@ -1100,11 +1098,8 @@ function pill(cx, cy, text, bg, fg, size) {
 }
 /* Drawings keep their real time, so on a smaller timeframe an end point can lie millions of pixels off-screen, where the canvas draws lines and fills wrongly (or not at all).
    So every shape is clipped / clamped to a window just around the visible chart before it is drawn: slopes and the visible part stay exactly right. */
-/* Browsers (Safari / WebKit especially) stop drawing shapes whose device-pixel coordinates are huge, and the device pixels are CSS pixels x the zoom: at 100% zoom on a retina screen that is twice as many as at 30%.
-   So the window that shapes are clipped to is sized in DEVICE pixels, and shrinks automatically when the page is zoomed in. */
-let BIG = 3000;
-const rawLine = line, setBig = () => { BIG = Math.max(200, Math.min(20000, (14000 / (devicePixelRatio || 1) - PW()) / 2)); };
-const cX = x => Math.max(-BIG, Math.min(PW() + BIG, x)), cY = y => Math.max(-BIG, Math.min(PH() + BIG, y));
+const BIG = 20000, rawLine = line;
+const cX = x => Math.max(-BIG, Math.min(PW() + BIG, x));
 const LINEY = ['trend', 'ray', 'arrow', 'channel'];
 function clampSeg(a, b) {   // move end points that are too far off-screen along their own line
   const lo = -BIG, hi = PW() + BIG;
@@ -1120,8 +1115,8 @@ function clipLine(x1, y1, x2, y2) {   // Liang-Barsky against the window; draws 
   rawLine(x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy);
 }
 function drawShape(d, sel, fg) {
-  setBig(); const line = clipLine;
-  const raw = d.pts.map(p => [sx(p), sy(p)]), q = LINEY.includes(d.type) ? raw : raw.map(p => [cX(p[0]), cY(p[1])]);
+  const line = clipLine;
+  const raw = d.pts.map(p => [sx(p), sy(p)]), q = LINEY.includes(d.type) ? raw : raw.map(p => [cX(p[0]), p[1]]);
   let [a, b = a] = q;
   if (LINEY.includes(d.type) && raw.length > 1) [a, b] = clampSeg(raw[0], raw[1]); else if (LINEY.includes(d.type)) a = b = [cX(raw[0][0]), raw[0][1]];
   const col = d.color || '#2962ff', A = d.alpha ?? 1;
@@ -1195,7 +1190,7 @@ function drawShape(d, sel, fg) {
   drawLabel(geo, col);
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
-  if (sel && d.type !== 'brush') { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2962ff'; handles(d).forEach(([x,y]) => { if (x < -20 || x > PW() + 20 || y < -20 || y > PH() + 20) return; ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fill(); ctx.stroke(); }); }
+  if (sel && d.type !== 'brush') { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2962ff'; handles(d).forEach(([x,y]) => { ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fill(); ctx.stroke(); }); }
   ctx.lineWidth = 1;
 }
 const vis = d => !(d.hideTf && d.hideTf.includes(cfg.tf));
