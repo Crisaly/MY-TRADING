@@ -354,6 +354,7 @@ body.domOn #dom{display:flex}
   <label>GMMA – 12 EMAs (green short / red long) <input type="checkbox" id="gmmaOn"></label>
   <label>EMA 50 / 200 <input type="checkbox" id="e50On"></label>
   <label>Color candles by GMMA strength <input type="checkbox" id="gmmaCol"></label>
+  <label>Autoscale includes drawings (so drawings stay visible on any timeframe) <input type="checkbox" id="fitDraw"></label>
   <label>UNIVERS – higher-timeframe candle behind the chart <input type="checkbox" id="uniOn"></label>
   <label>UNIVERS timeframe <select id="uniTf"><option>15m<option>30m<option>1h<option>2h<option>4h<option>6h<option>12h<option value="1D" selected>1D<option value="1W">1W<option value="1M">1M</select></label>
   <label>UNIVERS body <input type="checkbox" id="uniBody"></label><label>UNIVERS wicks <input type="checkbox" id="uniWick"></label>
@@ -887,6 +888,26 @@ function drawHTF(edge) {
   ctx.fillStyle = fgc; ctx.textAlign = 'center'; ctx.font = 'bold 15px -apple-system,sans-serif'; ctx.fillText(cfg.htfTf, mid, 16);
   ctx.font = '12px -apple-system,sans-serif'; ctx.fillText(htfLeft(), mid, 33); ctx.textAlign = 'left';
 }
+/* price span of the drawings that are in the visible time range, so the price scale can make room for them (a drawing from a big timeframe can sit far from a small timeframe's price range) */
+function fitDrawingRange() {
+  let lo = Infinity, hi = -Infinity; const W0 = PW(), add = v => { if (Number.isFinite(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); } };
+  for (const d of drawings) {
+    if (!vis(d) || !d.pts.length) continue;
+    const t = d.type, xs = d.pts.map(q => sx(q)), ps = d.pts.map(q => q.p);
+    if (t === 'hline') { add(ps[0]); continue; }
+    if (t === 'vline' || t === 'text' || t === 'cross') continue;
+    if (t === 'hray') { if (xs[0] <= W0) add(ps[0]); continue; }
+    if (ps.length > 1 && ['trend', 'arrow', 'ray', 'channel'].includes(t)) {   // only the part of the line that crosses the visible area
+      const x1 = xs[0], x2 = xs[1], p1 = ps[0], p2 = ps[1], at = x => x2 === x1 ? p1 : p1 + (p2 - p1) * (x - x1) / (x2 - x1);
+      const a = Math.max(0, Math.min(x1, x2)), b = t === 'ray' ? W0 : Math.min(W0, Math.max(x1, x2));
+      if (a <= b) { add(at(a)); add(at(b)); if (t === 'channel' && ps[2] != null) add(ps[2]); }
+      continue;
+    }
+    if (Math.max(...xs) < 0 || Math.min(...xs) > W0) continue;
+    ps.forEach(add);
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
 function heikin(d) { let po, pc; return d.map((c,i) => { const hc = (c.o+c.h+c.l+c.c)/4, ho = i ? (po+pc)/2 : (c.o+c.c)/2; po = ho; pc = hc; return {t:c.t,o:ho,c:hc,h:Math.max(c.h,ho,hc),l:Math.min(c.l,ho,hc),v:c.v}; }); }
 
 /* ---------- drawing the chart ---------- */
@@ -920,6 +941,7 @@ function paint() {
   if (yAuto && last >= first) {
     let lo = Infinity, hi = -Infinity;
     for (let i = first; i <= last; i++) { lo = Math.min(lo, shown[i].l); hi = Math.max(hi, shown[i].h); }
+    if (cfg.fitDraw !== false && !hidden) { const fr = fitDrawingRange(); if (fr) { lo = Math.min(lo, fr[0]); hi = Math.max(hi, fr[1]); } }
     htfBars().forEach((c, k) => { if (view.length - 1 + HTF_OFF + k * HTF_PITCH + 1 <= right + 1) { lo = Math.min(lo, c.l); hi = Math.max(hi, c.h); } });
     const a = tr(lo), b = tr(hi), m = (b - a || a*.01) * .1;
     yMin = itr(a - m); yMax = itr(b + m);
@@ -1532,7 +1554,7 @@ function bind(id, key, def, kind) {   // control <-> cfg[key]; def may be a func
   };
 }
 const EDGE = () => cfg.dark ? '#d1d4dc' : '#000000';
-[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
+[['fitDraw','fitDraw',true],['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
  ['pcOn','prevClose',false],['bdyOn','bodyOn',true],['bdOn','borderOn',true],['wkOn','wickOn',true],['bdUp','upBorder',EDGE],['bdDn','dnBorder',EDGE],['wkUp','upWick',EDGE],['wkDn','dnWick',EDGE],
  ['prec','prec','default'],['tz','tz','local'],
  ['stShow','stShow',false],['stSym','stSym',true],['stOhlc','stOhlc',true],['stChg','stChg',true],['stVol','stVol',false],
