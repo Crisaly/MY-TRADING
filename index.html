@@ -1098,8 +1098,11 @@ function pill(cx, cy, text, bg, fg, size) {
 }
 /* Drawings keep their real time, so on a smaller timeframe an end point can lie millions of pixels off-screen, where the canvas draws lines and fills wrongly (or not at all).
    So every shape is clipped / clamped to a window just around the visible chart before it is drawn: slopes and the visible part stay exactly right. */
-const BIG = 20000, rawLine = line;
-const cX = x => Math.max(-BIG, Math.min(PW() + BIG, x));
+/* Browsers (Safari / WebKit especially) stop drawing shapes whose device-pixel coordinates are huge, and the device pixels are CSS pixels x the zoom: at 100% zoom on a retina screen that is twice as many as at 30%.
+   So the window that shapes are clipped to is sized in DEVICE pixels, and shrinks automatically when the page is zoomed in. */
+let BIG = 3000;
+const rawLine = line, setBig = () => { BIG = Math.max(200, Math.min(20000, (14000 / (devicePixelRatio || 1) - PW()) / 2)); };
+const cX = x => Math.max(-BIG, Math.min(PW() + BIG, x)), cY = y => Math.max(-BIG, Math.min(PH() + BIG, y));
 const LINEY = ['trend', 'ray', 'arrow', 'channel'];
 function clampSeg(a, b) {   // move end points that are too far off-screen along their own line
   const lo = -BIG, hi = PW() + BIG;
@@ -1115,8 +1118,8 @@ function clipLine(x1, y1, x2, y2) {   // Liang-Barsky against the window; draws 
   rawLine(x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy);
 }
 function drawShape(d, sel, fg) {
-  const line = clipLine;
-  const raw = d.pts.map(p => [sx(p), sy(p)]), q = LINEY.includes(d.type) ? raw : raw.map(p => [cX(p[0]), p[1]]);
+  setBig(); const line = clipLine;
+  const raw = d.pts.map(p => [sx(p), sy(p)]), q = LINEY.includes(d.type) ? raw : raw.map(p => [cX(p[0]), cY(p[1])]);
   let [a, b = a] = q;
   if (LINEY.includes(d.type) && raw.length > 1) [a, b] = clampSeg(raw[0], raw[1]); else if (LINEY.includes(d.type)) a = b = [cX(raw[0][0]), raw[0][1]];
   const col = d.color || '#2962ff', A = d.alpha ?? 1;
@@ -1190,7 +1193,7 @@ function drawShape(d, sel, fg) {
   drawLabel(geo, col);
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
-  if (sel && d.type !== 'brush') { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2962ff'; handles(d).forEach(([x,y]) => { ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fill(); ctx.stroke(); }); }
+  if (sel && d.type !== 'brush') { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#2962ff'; handles(d).forEach(([x,y]) => { if (x < -20 || x > PW() + 20 || y < -20 || y > PH() + 20) return; ctx.beginPath(); ctx.arc(x,y,5,0,7); ctx.fill(); ctx.stroke(); }); }
   ctx.lineWidth = 1;
 }
 const vis = d => !(d.hideTf && d.hideTf.includes(cfg.tf));
