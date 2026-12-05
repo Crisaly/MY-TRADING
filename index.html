@@ -554,7 +554,19 @@ async function klines(sym, tf, extra = '') {
 function message(text) { $('msg').textContent = text || ''; $('msg').style.display = text ? 'block' : 'none'; }
 function toast(text) { const t = $('toast'); t.textContent = text; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 6000); }
 
-let viewState = null;   // symbol + timeframe of the candles on screen
+let viewState = null;
+/* instant timeframe / symbol switching: candles already loaded are kept (a few recent charts) and shown at once while fresh ones load */
+const KCACHE = new Map();
+const kKey = (m, sym, tf) => m + '|' + sym + '|' + tf;
+function cachePut() {
+  if (!viewState || !data.length || replay) return;
+  const k = kKey(viewState.market, viewState.sym, viewState.tf); KCACHE.delete(k); KCACHE.set(k, {data: data.slice(), ts: Date.now()});
+  while (KCACHE.size > 12) KCACHE.delete(KCACHE.keys().next().value);
+}
+function cacheGet() {   // only when the gap to now is small enough for the fresh candles to join up with the cached ones
+  const c = KCACHE.get(kKey(cfg.market, cfg.symbol, cfg.tf)); if (!c) return null;
+  return (Date.now() - c.ts) / TFMS[cfg.tf] < 400 ? c.data : null;
+}   // symbol + timeframe of the candles on screen
 /* like TradingView: changing the timeframe keeps the time window you were looking at (unless you were at the live edge) */
 function captureWindow() {
   const n = view.length; if (!viewState || viewState.sym !== cfg.symbol || n < 2 || replay) return null;
@@ -570,13 +582,34 @@ function captureWindow() {
   if (atEdge && focus == null) return null;   // at the live edge with no drawings in sight: just show the latest candles
   return {tR, tL, focus};
 }
-const MAXLOAD = 30000;   // most candles that may be fetched to reach a drawing / window
-async function fillHistory(tL, g) {   // runs in the background: older candles are added (and drawn) page by page, the chart stays usable
-  for (let n = 0; n < 40 && g === gen && data.length && data[0].t > tL && !noMore; n++) { const before = data.length; await loadOlder(); if (data.length === before) break; }
+const MAXLOAD = 300000;   // most candles that may be fetched to reach a drawing / window (about 3.5 days of 1s, 7 months of 1m, 8 years of 15m)
+async function loadOlderBatch(pages) {   // several older pages at once (native timeframes): much faster than one page at a time
+  if (loadingOld || noMore || replay || !data.length) return;
+  loadingOld = true; const g = gen;
+  try {
+    const step = TFMS[cfg.tf], t0 = data[0].t; let rows = [], ok = 0;
+    if (isNative(cfg.tf) && !AGGM[cfg.tf]) {
+      const res = await Promise.all(Array.from({length: pages}, (_, k) => klinesTf(cfg.symbol, cfg.tf, '&endTime=' + (t0 - 1 - k * 1000 * step)).then(r => { ok++; return r; }, () => [])));
+      rows = res.flat();
+    } else { rows = await klinesTf(cfg.symbol, cfg.tf, '&endTime=' + (t0 - 1)); ok = 1; }
+    if (g !== gen) return;
+    const seen = new Set(); rows = rows.filter(c => c.t < t0 && !seen.has(c.t) && seen.add(c.t)).sort((a, b) => a.t - b.t);
+    if (!rows.length) { if (ok) noMore = true; }
+    else { data = rows.concat(data); view = data; right += rows.length; if (drag && drag.right != null) drag.right += rows.length; render(); uniFetch(); }
+  } catch {}
+  if (g === gen) loadingOld = false;
+}
+async function fillHistory(tL, g) {   // runs in the background: older candles are added (and drawn) in batches, the chart stays usable
+  let waits = 0, loaded = 0;
+  while (g === gen && data.length && data[0].t > tL && !noMore && loaded < MAXLOAD) {
+    if (loadingOld) { if (++waits > 40) break; await new Promise(r => setTimeout(r, 150)); continue; }
+    const before = data.length; await loadOlderBatch(6); if (data.length === before) break; loaded += data.length - before; waits = 0;
+  }
 }
 const tooFar = tL => data.length && (data[0].t - tL) / TFMS[cfg.tf] > MAXLOAD;
 async function loadChart() {
   const win = captureWindow();
+  cachePut();
   draft = null; drag = null; pointers.clear(); pinch = null; loadingOld = false;   // never carry a half-finished drawing or a stuck loader into the new chart
   const g = ++gen;
   const keep = replay && !replay.picking && replay.sym === cfg.symbol ? {T:replay.T, playing:!!playTimer} : null;   // changing timeframe keeps the replay point
@@ -587,10 +620,11 @@ async function loadChart() {
   drawings = load('draw_' + cfg.symbol, []); undoS = []; redoS = [];
   updateQuote(); message('Loading ' + cfg.symbol + '…'); render();
   try {
-    const d = await klinesTf(cfg.symbol, cfg.tf);
-    if (g !== gen) return;
+    const cached = keep ? null : cacheGet();
+    let d;
+    if (cached) d = cached.slice(); else { d = await klinesTf(cfg.symbol, cfg.tf); if (g !== gen) return; }
     if (!d.length) throw new Error('No data');
-    data = d; view = data; message(''); viewState = {sym: cfg.symbol, tf: cfg.tf};
+    data = d; view = data; message(''); viewState = {sym: cfg.symbol, tf: cfg.tf, market: cfg.market};
     barW = defW();
     if (keep) { view = []; message('Restoring replay…'); await replayResume(keep, g); if (g !== gen) return; message(''); } else if (win) {
       const step = TFMS[cfg.tf], maxBars = PW() / 4, bars = (win.tR - win.tL) / step, last = data[data.length - 1].t;
@@ -599,10 +633,12 @@ async function loadChart() {
         const nb = bars > maxBars ? maxBars : 40, c = win.focus ?? (tL + tR) / 2; tL = c - nb * step / 2; tR = c + nb * step / 2;
         if (tR > last + 5 * step) { tL -= tR - (last + 5 * step); tR = last + 5 * step; } w = PW() / nb;
       } else w = PW() / bars;
-      if (!tooFar(tL)) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); fillHistory(tL, g); }
+      if (!tooFar(tL)) { barW = clampW(w); right = Math.max(5, t2i(tR)); yAuto = true; render(); fillHistory(tL, g).then(() => loadForDrawings(g)); }
       else { toast('Your drawings are too far back to show on ' + cfg.tf + ' – use the markers or a bigger timeframe.'); goLatest(); }
     } else { goLatest(); loadForDrawings(g); }
     connect(g); htfFetch(); uniFetch();
+    if (cached) { const f = await klinesTf(cfg.symbol, cfg.tf); if (g !== gen) return;   // fresh candles replace the end of the cached ones
+      if (f.length) { const t0 = f[0].t; data = data.filter(c => c.t < t0).concat(f); view = data; render(); } }
   } catch (e) {
     if (g !== gen) return;
     message('Could not load ' + cfg.symbol + ': ' + e.message + '. Check the symbol and your connection.');
