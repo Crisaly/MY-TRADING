@@ -103,6 +103,7 @@ body.sideHidden #side{display:none}
 #drawBar button{padding:5px 8px;font-size:15px}
 #drawBar .sp{width:1px;height:20px;background:#e0e3eb;margin:0 3px;flex:none}
 #drawBar [hidden]{display:none!important}
+#dbGrip{cursor:grab;padding:0 4px;color:#aaa;font-size:15px;letter-spacing:-3px;touch-action:none;user-select:none;flex:none}
 #drawBar #dbTpl{display:grid;place-items:center;padding:4px 6px;flex:none}
 #tplMenu{position:fixed;z-index:15;min-width:250px;max-width:min(320px,94vw);overflow-y:auto;background:#fff;color:#131722;border:1px solid #e0e3eb;border-radius:8px;box-shadow:0 6px 24px #0003;padding:6px 0}
 #tplMenu[hidden]{display:none}
@@ -126,6 +127,10 @@ body.sideHidden #side{display:none}
 .drPane{display:none}.drPane.on{display:block}
 .drRow{display:flex;align-items:center;gap:10px;margin:10px 0;flex-wrap:wrap}
 .drRow>span{min-width:96px}
+#fbGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin:10px 0}
+.fbCell{display:flex;align-items:center;gap:6px}.fbCell input[type=number]{width:78px;min-width:0}
+.fbCell input[type=number]:disabled,.fbCell.off input[type=number]{opacity:.5}
+#drDlg.fibW{width:min(580px,96vw)}
 #drDlg select,#drDlg textarea,#drDlg input:not([type=range]):not([type=checkbox]):not([type=color]){border:1px solid #d1d4dc;border-radius:8px;padding:8px 10px;background:transparent;color:inherit}
 #drDlg input[type=color]{width:40px;height:36px;padding:2px;border:1px solid #d1d4dc;border-radius:8px;background:none;cursor:pointer}
 #drDlg input[type=datetime-local]{width:210px}
@@ -251,6 +256,7 @@ body.domOn #dom{display:flex}
     <div id="favBar" hidden><span id="favGrip" title="Drag to move">&#8942;&#8942;</span><span id="favBtns"></span><button id="favAdd" title="Add / remove favorite tools">+</button></div>
     <div id="favPick" hidden></div>
     <div id="drawBar" hidden>
+      <span id="dbGrip" title="Drag to move · double-click to put it back above the drawing">&#8942;&#8942;</span>
       <button id="dbTpl" title="Drawing templates" aria-label="Drawing templates"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg></button>
       <input type="color" id="dbColor" title="Color">
       <label id="dbFillL" title="Fill opacity">Fill <input type="range" id="dbFill" min="0" max="80" value="12"></label>
@@ -311,6 +317,15 @@ body.domOn #dom{display:flex}
     <div class="drRow" id="rowW"><span>Thickness</span><select id="drW"><option value="1">1px<option value="1.6">2px<option value="2.5">3px<option value="3.5">4px<option value="5">5px<option value="7">7px</select></div>
     <div class="drRow" id="rowDash"><span>Line style</span><select id="drDash"><option value="solid">Solid<option value="dashed">Dashed<option value="dotted">Dotted</select></div>
     <div class="drRow" id="rowFill"><span>Fill opacity</span><input type="range" id="drFill" min="0" max="80"></div>
+    <div id="fibBox" hidden>
+      <div class="drRow"><label class="drChk"><input type="checkbox" id="fbTrend"> Trend line</label><input type="color" id="fbTrendC"><select id="fbTrendD"><option value="solid">Solid<option value="dashed">Dashed<option value="dotted">Dotted</select></div>
+      <div class="drRow"><span>Extend</span><select id="fbExt"><option value="none">Don't extend<option value="left">Extend left<option value="right">Extend right<option value="both">Extend both</select></div>
+      <div class="drRow"><span>Labels</span><select id="fbLab"><option value="sel">When selected<option value="always">Always<option value="off">Hidden</select></div>
+      <div class="drRow"><label class="drChk"><input type="checkbox" id="fbBg"> Background</label><input type="range" id="fbBgA" min="2" max="60" title="Background opacity"></div>
+      <div id="fbGrid"></div>
+      <div class="drRow"><label class="drChk"><input type="checkbox" id="fbOne"> Use one color</label><input type="color" id="fbOneC"></div>
+      <div class="drRow"><select id="fbTpl" title="Template"></select></div>
+    </div>
   </div>
   <div class="drPane" data-pane="text">
     <div class="drRow"><input type="color" id="drTColor" title="Text color"><select id="drTSize" title="Size"><option>10<option>12<option>14<option>15<option>18<option>24<option>32<option>48</select><button class="tg" id="drB" title="Bold"><b>B</b></button><button class="tg" id="drI" title="Italic"><i>I</i></button></div>
@@ -1083,6 +1098,12 @@ function clipLine(x1, y1, x2, y2) {   // Liang-Barsky against the window; draws 
   }
   rawLine(x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy);
 }
+/* Fib retracement settings: 24 levels (two columns), trend line, extend, one color, background */
+const FIBV = [[0,.236],[.382,.5],[.618,.786],[1,.75],[.886,3.618],[1.618,1.272],[2.618,2.272],[2,2],[-1.5,3.272],[-1,4],[4.272,4.414],[4.618,4.764]].flat();
+const FIBON = [0,.236,.382,.5,.618,.786,1], FIBCOL = {.5:'#089981', .618:'#f29d38'};
+const fibDefault = () => ({trend:{on:false, color:'#787b86', dash:'dashed'}, ext:'none', one:{on:false, color:'#787b86'}, bg:false, bgA:.15, lab:'sel',
+  levels: FIBV.map((v, i) => ({v, on: FIBON.includes(v) && FIBV.indexOf(v) === i, c: FIBCOL[v] || '#787b86'}))});
+const FIBDEF = fibDefault();
 function drawShape(d, sel, fg) {
   const line = clipLine;
   const raw = d.pts.map(p => [sx(p), sy(p)]), q = LINEY.includes(d.type) ? raw : raw.map(p => [cX(p[0]), p[1]]);
@@ -1102,8 +1123,15 @@ function drawShape(d, sel, fg) {
     case 'vline': line(a[0],0,a[0],PH()); break;
     case 'rect': ctx.globalAlpha = d.fill ?? .12; ctx.fillRect(a[0],a[1],b[0]-a[0],b[1]-a[1]); ctx.globalAlpha = A; ctx.strokeRect(a[0],a[1],b[0]-a[0],b[1]-a[1]); break;
     case 'fib': {
+      const f = d.fib || FIBDEF, p0 = d.pts[0].p, p1 = d.pts[1].p, dashOf = k => k === 'dashed' ? [9,6] : k === 'dotted' ? [2,5] : [];
       const x1 = Math.min(a[0],b[0]), x2 = Math.max(a[0],b[0]);
-      [0,.236,.382,.5,.618,.786,1].forEach(r => { const p = d.pts[1].p + (d.pts[0].p - d.pts[1].p)*r, y = Y(p); ctx.strokeStyle = r === .5 ? '#089981' : r === .618 ? '#f29d38' : '#787b86'; line(x1,y,x2,y); ctx.fillStyle = ctx.strokeStyle; if (sel) ctx.fillText(`${r}  (${fmt(p)})`, x2+6, y); });
+      const xl = f.ext === 'left' || f.ext === 'both' ? -BIG : x1, xr = f.ext === 'right' || f.ext === 'both' ? PW() + BIG : x2;
+      const lv = f.levels.filter(l => l.on && isFinite(parseFloat(l.v))).map(l => { const r = +l.v, p = p1 + (p0 - p1) * r; return {r, p, y: Y(p), c: f.one.on ? f.one.color : l.c}; }).sort((u, v) => u.r - v.r);
+      if (f.bg) { ctx.save(); ctx.globalAlpha = A * f.bgA; for (let i = 1; i < lv.length; i++) { ctx.fillStyle = lv[i].c; ctx.fillRect(xl, Math.min(lv[i-1].y, lv[i].y), xr - xl, Math.abs(lv[i].y - lv[i-1].y)); } ctx.restore(); }
+      const lab = f.lab === 'always' || (f.lab !== 'off' && sel), rightSide = xr > x2;
+      lv.forEach(l => { ctx.strokeStyle = ctx.fillStyle = l.c; line(xl, l.y, xr, l.y);
+        if (lab) { ctx.textAlign = rightSide ? 'right' : 'left'; ctx.fillText(`${l.r}  (${fmt(l.p)})`, rightSide ? x1 - 6 : x2 + 6, l.y); ctx.textAlign = 'left'; } });
+      if (f.trend.on) { ctx.strokeStyle = f.trend.color; ctx.setLineDash(dashOf(f.trend.dash)); line(...a, ...b); ctx.setLineDash(dashOf(d.dash)); }
       break; }
     case 'path': case 'brush':
       ctx.beginPath(); q.forEach((p,i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p));
@@ -1677,6 +1705,8 @@ function updateDrawBar() {
   if (!selected || hidden || draft || multi.length > 1 || !drawings.includes(selected)) { DB.hidden = true; dbFor = null; closeTpl(); return; }
   if (dbFor !== selected) { dbFor = selected; fillBar(selected); closeTpl(); }
   DB.hidden = false;
+  const fp = load('dbPos', null);              // moved by hand: stay where the person put it
+  if (fp) { const w = $('wrap').clientWidth, h = $('wrap').clientHeight; DB.style.left = Math.max(4, Math.min(fp.x, w - DB.offsetWidth - 4)) + 'px'; DB.style.top = Math.max(4, Math.min(fp.y, h - DB.offsetHeight - 4)) + 'px'; return; }
   const hs = handles(selected), ys = hs.map(h => h[1]), xs = hs.map(h => h[0]);
   let x = (Math.min(...xs) + Math.max(...xs)) / 2 - DB.offsetWidth / 2;
   let y = Math.min(...ys) - DB.offsetHeight - 14;
@@ -1909,6 +1939,13 @@ $('favGrip').addEventListener('pointerdown', e => {
   $('favGrip').onpointermove = ev => { save('favPos', {x: ev.clientX - ox, y: ev.clientY - oy}); placeFav(); };
   $('favGrip').onpointerup = () => { $('favGrip').onpointermove = $('favGrip').onpointerup = null; $('favGrip').style.cursor = 'grab'; };
 });
+$('dbGrip').addEventListener('pointerdown', e => {
+  e.preventDefault(); const g = $('dbGrip'); g.setPointerCapture(e.pointerId); g.style.cursor = 'grabbing';
+  const ox = e.clientX - DB.offsetLeft, oy = e.clientY - DB.offsetTop;
+  g.onpointermove = ev => { save('dbPos', {x: ev.clientX - ox, y: ev.clientY - oy}); updateDrawBar(); };
+  g.onpointerup = () => { g.onpointermove = g.onpointerup = null; g.style.cursor = 'grab'; };
+});
+$('dbGrip').addEventListener('dblclick', () => { save('dbPos', null); updateDrawBar(); });   // back to following the drawing
 addEventListener('resize', placeFav);
 renderFav();
 
@@ -2009,6 +2046,31 @@ function applyPos(d) {
     tgtC: $('pTgtC').value, tgtA: +$('pTgtA').value / 100, textC: $('pTextC').value, textS: +$('pTextS').value, stats: $('pStats').value,
     lbl: $('pLbl').checked, compact: $('pCompact').checked, always: $('pAlways').checked});
 }
+function fibFill(f) {
+  $('fbTrend').checked = f.trend.on; $('fbTrendC').value = f.trend.color; $('fbTrendD').value = f.trend.dash;
+  $('fbExt').value = f.ext; $('fbLab').value = f.lab; $('fbBg').checked = f.bg; $('fbBgA').value = Math.round(f.bgA * 100);
+  $('fbOne').checked = f.one.on; $('fbOneC').value = f.one.color;
+  $('fbGrid').innerHTML = f.levels.map((l, i) => `<div class="fbCell"><input type="checkbox" data-i="${i}"${l.on ? ' checked' : ''}><input type="number" step="any" data-i="${i}" value="${l.v}"><input type="color" data-i="${i}" value="${l.c}"></div>`).join('');
+  fibOne();
+}
+const fibOne = () => document.querySelectorAll('#fbGrid input[type=color]').forEach(c => c.disabled = $('fbOne').checked);
+function fibRead() {
+  const cells = [...document.querySelectorAll('#fbGrid .fbCell')];
+  return {trend: {on: $('fbTrend').checked, color: $('fbTrendC').value, dash: $('fbTrendD').value}, ext: $('fbExt').value, lab: $('fbLab').value,
+    bg: $('fbBg').checked, bgA: +$('fbBgA').value / 100, one: {on: $('fbOne').checked, color: $('fbOneC').value},
+    levels: cells.map(c => { const [on, v, col] = c.querySelectorAll('input'), n = parseFloat(v.value); return {v: isFinite(n) ? n : 0, on: on.checked, c: col.value}; })};
+}
+function fibTplList() {
+  const t = load('fibtpl', {});
+  $('fbTpl').innerHTML = '<option value="">Template</option><option value="@@save">Save as…</option><option value="@@reset">Apply default</option>' + Object.keys(t).map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n.replace(/</g, '&lt;')}</option>`).join('');
+}
+$('fbOne').onchange = fibOne;
+$('fbTpl').onchange = () => {
+  const v = $('fbTpl').value, t = load('fibtpl', {}); $('fbTpl').value = '';
+  if (v === '@@save') { const n = (prompt('Template name') || '').trim(); if (n) { t[n] = fibRead(); save('fibtpl', t); fibTplList(); } }
+  else if (v === '@@reset') fibFill(fibDefault());
+  else if (t[v]) fibFill(t[v]);
+};
 function openDrawDlg(d, tab) {
   drD = d; const t = d.type, isText = t === 'text', L = d.label || {};
   const fgDef = cfg.dark ? '#d1d4dc' : '#131722';
@@ -2022,6 +2084,9 @@ function openDrawDlg(d, tab) {
   document.querySelector('#drTabs [data-tab=style]').hidden = !hasStyle;
   document.querySelector('#drTabs [data-tab=text]').hidden = !canText;
   $('rowColor').hidden = NOCOLOR.includes(t); $('rowW').hidden = NOLINE.includes(t); $('rowDash').hidden = NOLINE.includes(t) || t === 'brush'; $('rowFill').hidden = !FILLABLE.includes(t);
+  const isFib = t === 'fib'; $('fibBox').hidden = !isFib; $('drDlg').classList.toggle('fibW', isFib);
+  $('rowW').firstChild.textContent = isFib ? 'Levels thickness' : 'Thickness'; $('rowDash').firstChild.textContent = isFib ? 'Levels style' : 'Line style';
+  if (isFib) { fibTplList(); fibFill(d.fib || FIBDEF); }
   $('drColor').value = d.color || '#2962ff'; $('drAlpha').value = Math.round((d.alpha ?? 1) * 100);
   const w = d.w || 1.6; $('drW').value = [...$('drW').options].reduce((a, o) => Math.abs(+o.value - w) < Math.abs(+a.value - w) ? o : a).value;
   $('drDash').value = d.dash || 'solid'; $('drFill').value = Math.round((d.fill ?? .12) * 100);
@@ -2055,6 +2120,7 @@ $('drOk').onclick = () => {
   if (t === 'text') { if (txt.trim()) d.text = txt; Object.assign(d, st); }
   else if (LABELABLE.includes(t)) { if (txt.trim()) d.label = Object.assign({text: txt, v: $('drV').value, h: $('drH').value}, st); else delete d.label; }
   if (t === 'long' || t === 'short') applyPos(d);
+  if (t === 'fib') d.fib = fibRead();
   (t === 'long' || t === 'short' ? [] : document.querySelectorAll('#drCoords input')).forEach(inp => {
     const pt = d.pts[+inp.dataset.i]; if (!pt) return;
     if (inp.dataset.k === 'p') { const v = +inp.value; if (isFinite(v) && v > 0 && inp.value !== '') pt.p = v; }
