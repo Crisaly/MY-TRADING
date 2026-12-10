@@ -379,6 +379,19 @@ body.domOn #dom{display:flex}
   <label>A2 candles shown <input type="number" id="htfN" value="6" min="2" max="20"></label>
   <label>A1 tails – EMA 72/89, 216/267, 360/445 <input type="checkbox" id="tailsOn"></label>
   <label>Tails background fill <input type="checkbox" id="tailsFill"></label>
+  <label>2 EMA MTF – two EMAs from other timeframes <input type="checkbox" id="mtfOn"></label>
+  <label>MTF EMA 1 length <input type="number" id="m1N" value="20" min="2"></label>
+  <label>MTF EMA 1 timeframe <select id="m1Tf"><option>5m<option>15m<option>30m<option value="1h" selected>1h<option>2h<option>4h<option>6h<option>8h<option>12h<option value="1D">1D<option value="1W">1W</select></label>
+  <label>MTF EMA 2 length <input type="number" id="m2N" value="50" min="2"></label>
+  <label>MTF EMA 2 timeframe <select id="m2Tf"><option>5m<option>15m<option>30m<option value="1h">1h<option>2h<option value="4h" selected>4h<option>6h<option>8h<option>12h<option value="1D">1D<option value="1W">1W</select></label>
+  <label>EMA 20 / 50 / 200 (blue / red / green) <input type="checkbox" id="e3On"></label>
+  <label>EMA fast length <input type="number" id="e3a" value="20" min="1"></label>
+  <label>EMA slow length <input type="number" id="e3b" value="50" min="1"></label>
+  <label>EMA long length <input type="number" id="e3c" value="200" min="1"></label>
+  <label>NonLagMA (lime up / red down) <input type="checkbox" id="nlOn"></label>
+  <label>NonLagMA length <input type="number" id="nlN" value="35" min="1"></label>
+  <label>NonLagMA filter <input type="number" id="nlF" value="0.5" min="0" step="0.1"></label>
+  <label>NonLagMA BUY / SELL signals <input type="checkbox" id="nlSig"></label>
   <label>Volume <input type="checkbox" id="volOn"></label>
   <label>Volume profile (POC / VAH / VAL) <input type="checkbox" id="vpOn"></label>
   <label>Profile range <select id="vpMode"><option value="visible">Visible range<option value="session">Daily session (UTC)</select></label>
@@ -477,7 +490,7 @@ const PANE = (() => { const v = new URLSearchParams(location.search).get('pane')
 const CFGKEY = PANE ? 'cfg_p' + PANE : 'cfg';
 if (PANE != null) { document.body.classList.add('pane'); if (new URLSearchParams(location.search).get('tight')) document.body.classList.add('tight'); }
 const cfg = Object.assign({symbol:'BTCUSDT', tf:'1d', ctype:'candle', up:'#d6d6d6', dn:'#f29d38', grid:false, log:false, dark:false,
-  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
+  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
 /* timeframes: Binance-native intervals are fetched directly; any custom one (7s, 7m, 90m, 5h, 3d, 2w …) is built by aggregating a smaller native interval */
 const NATIVE = {'1s':1e3,'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'6h':216e5,'8h':288e5,'12h':432e5,'1d':864e5,'3d':2592e5,'1w':6048e5};
 const UNIT = {s:1e3, m:6e4, h:36e5, d:864e5, w:6048e5};
@@ -781,6 +794,67 @@ function tails() {   // lower/upper EMA of each tail band (cached)
   if (tailMemo && tailMemo.key === key) return tailMemo;
   return tailMemo = {key, bands: TAILS.map(([a, b, col]) => ({lo: ema(view, a), hi: ema(view, b), col}))};
 }
+/* 2 EMA MTF: EMA of another timeframe's closes, like Pine request.security (history shows the higher-timeframe value once its candle has closed) */
+const mtfD = {};   // interval -> {sym, bars, done}
+async function mtfLoad(iv, quick) {
+  const sym = cfg.symbol, cur = mtfD[iv], same = cur && cur.sym === sym && cur.bars.length;
+  if (quick && same) {
+    const j = await uniPage(sym, iv, {limit: 2}); if (sym !== cfg.symbol) return;
+    cur.bars = cur.bars.filter(b => b.t < j[0].t).concat(j); return;
+  }
+  if (same && (cur.done || cur.bars[0].t <= data[0].t)) return;
+  let bars = same ? cur.bars : [], done = false;
+  for (let n = 0; n < 10; n++) {
+    const j = await uniPage(sym, iv, {end: bars.length ? bars[0].t - 1 : 0}); if (sym !== cfg.symbol) return;
+    if (!j.length) { done = true; break; } bars = j.concat(bars);
+    if (j.length < 1000) { done = true; break; } if (bars[0].t <= data[0].t) break;
+  }
+  mtfD[iv] = {sym, bars, done};
+}
+async function mtfFetch(quick) {
+  if (!cfg.mtfOn || !data.length) return;
+  try { await Promise.all([...new Set([HTFMAP[cfg.m1Tf] || '1h', HTFMAP[cfg.m2Tf] || '4h'])].map(iv => mtfLoad(iv, quick))); render(); } catch {}
+}
+let mtfMemo = {};
+function mtfLine(iv, len) {   // one value per chart candle (null where unavailable)
+  const d = mtfD[iv], n = view.length;
+  if (!d || d.sym !== cfg.symbol || !d.bars.length || !n ) return null;
+  const px = data[data.length - 1].c, live = uniBucket(data[data.length - 1].t, iv), lb = d.bars[d.bars.length - 1];
+  const key = [iv, len, n, view[0].t, view[n-1].t, view[n-1].c, d.bars.length, d.bars[0].t, lb.t, lb.c, px].join('|');
+  if (mtfMemo[iv + len] && mtfMemo[iv + len].key === key) return mtfMemo[iv + len].v;
+  const k = 2 / (len + 1), idx = new Map(), e = []; let p;
+  d.bars.forEach((b, i) => { const c = b.t === live ? px : b.c; p = i ? c * k + p * (1 - k) : c; e.push(p); idx.set(b.t, i); });
+  const v = new Array(n).fill(null);
+  if (TFMS[iv] <= TFMS[cfg.tf]) {   // lower timeframe than the chart: value of the last small candle inside each chart candle
+    const cm = TFMS[cfg.tf], bb = d.bars; let j = 0;
+    for (let i = 0; i < n; i++) {
+      const end = view[i].t + cm; while (j + 1 < bb.length && bb[j + 1].t < end) j++;
+      if (bb[j].t < end && bb[j].t >= view[i].t) v[i] = e[j];
+    }
+    mtfMemo[iv + len] = {key, v}; return v;
+  }
+  for (let i = 0; i < n; i++) {
+    const b = uniBucket(view[i].t, iv), j = idx.get(b); if (j == null) continue;
+    const lastOfBucket = i === n - 1 ? b !== live : uniBucket(view[i + 1].t, iv) !== b;
+    if (b === live) v[i] = e[j];                                  // forming candle: live value
+    else v[i] = lastOfBucket ? e[j] : (j > 0 ? e[j - 1] : null);   // closed candle: its value appears on its last chart candle
+  }
+  mtfMemo[iv + len] = {key, v}; return v;
+}
+/* NonLagMA (port of the Pine script: smoothed price -> EMA-style base -> only moves when the change beats the filter) */
+let nlMemo = null;
+function nonLag() {
+  const n = view.length, key = [n, n ? view[0].t + '|' + view[n-1].c : '', cfg.nlN, cfg.nlF].join('|');
+  if (nlMemo && nlMemo.key === key) return nlMemo.v;
+  const len = Math.max(1, +cfg.nlN || 35), alpha = 2 / (len + 1), tick = n ? 10 ** -dec(Math.abs(view[n-1].c)) : .01, thr = (+cfg.nlF || 0) * tick * 10;
+  const v = new Array(n); let prev = null;
+  for (let i = 0; i < n; i++) {
+    const c = view[i].c, smooth = c + (c - (i ? view[i-1].c : c));
+    const base = prev == null ? smooth : prev + alpha * (smooth - prev);
+    v[i] = Math.abs(base - (prev || 0)) > thr ? base : (prev || 0); prev = v[i];
+  }
+  nlMemo = {key, v}; return v;
+}
 /* UNIVERS: every chart candle is backed by the body / wicks of the higher-timeframe candle it belongs to */
 let uniD = {sym:'', iv:'', bars:[], map:new Map(), done:false};
 const uniIv = () => HTFMAP[cfg.uniTf] || '1d';
@@ -794,6 +868,7 @@ async function uniPage(sym, iv, extra) {
   throw err;
 }
 async function uniFetch(quick) {
+  mtfFetch(quick);
   if (!cfg.uniOn || !data.length) return;
   const sym = cfg.symbol, iv = uniIv(), same = uniD.sym === sym && uniD.iv === iv && uniD.bars.length;
   try {
@@ -992,6 +1067,34 @@ function paint() {
     ctx.stroke(); } ctx.lineWidth = 1; };
   if (cfg.gmmaOn) { const g = gmma(); plotLines(g.S, '#26a65b', 1); plotLines(g.L, '#e0484d', 1); }
   if (cfg.e50On) plotLines([ema(view, 50)], '#2962ff', 2), plotLines([ema(view, 200)], '#e0484d', 2);
+  if (cfg.e3On) {
+    const E = [[cfg.e3a,'#2962ff',1],[cfg.e3b,'#f23645',1],[cfg.e3c,'#26a65b',2]];
+    for (const [n, col, w] of E) { const m = Math.max(1, +n || 1), v = emaFull(view, m, c => c.c); plotLines([v], col, w); } }
+  if (cfg.mtfOn) for (const [tf, len, col] of [[cfg.m1Tf, cfg.m1N, '#ff9800'], [cfg.m2Tf, cfg.m2N, '#2962ff']]) {
+    const v = mtfLine(HTFMAP[tf] || '1h', Math.max(2, +len || 2)); if (v) plotLines([v], col, 2);
+  }
+  if (cfg.nlOn) {
+    const v = nonLag(); ctx.lineWidth = 2;
+    for (const [col, up] of [['#00e676', true], ['#f23645', false]]) {
+      ctx.strokeStyle = col; ctx.beginPath();
+      for (let i = Math.max(1, first); i <= last; i++) { if ((v[i] > v[i-1]) !== up) continue; ctx.moveTo(X(i-1), Y(v[i-1])); ctx.lineTo(X(i), Y(v[i])); }
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    if (cfg.nlSig !== false) {
+      ctx.font = 'bold 10px -apple-system,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = Math.max(1, first); i <= last; i++) {
+        const c = view[i].c, buy = c > v[i] && view[i-1].c <= v[i-1], sell = c < v[i] && view[i-1].c >= v[i-1];
+        if (!buy && !sell) continue;
+        const x = X(i), y = buy ? Y(view[i].l) + 8 : Y(view[i].h) - 8, h = 16, w = 34, top = buy ? y : y - h;
+        ctx.fillStyle = buy ? '#00e676' : '#f23645'; ctx.beginPath();
+        if (buy) { ctx.moveTo(x, top - 4); ctx.lineTo(x - 4, top); ctx.lineTo(x + 4, top); } else { ctx.moveTo(x, top + h + 4); ctx.lineTo(x - 4, top + h); ctx.lineTo(x + 4, top + h); }
+        ctx.fill(); ctx.fillRect(x - w / 2, top, w, h);
+        ctx.fillStyle = '#fff'; ctx.fillText(buy ? 'BUY' : 'SELL', x, top + h / 2 + .5);
+      }
+      ctx.font = '12px -apple-system,sans-serif'; ctx.textAlign = 'left';
+    }
+  }
   if (cfg.ribOn) {
     const r = rib(), f0 = Math.max(0, first - 1), L = r.L, white = cfg.dark ? '#ffffff' : '#555b69';
     const band = (a, b, rgba) => { ctx.fillStyle = rgba; ctx.beginPath(); for (let i = f0; i <= last; i++) i === f0 ? ctx.moveTo(X(i), Y(a[i])) : ctx.lineTo(X(i), Y(a[i])); for (let i = last; i >= f0; i--) ctx.lineTo(X(i), Y(b[i])); ctx.closePath(); ctx.fill(); };
@@ -1500,7 +1603,7 @@ function bind(id, key, def, kind) {   // control <-> cfg[key]; def may be a func
   };
 }
 const EDGE = () => cfg.dark ? '#d1d4dc' : '#000000';
-[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
+[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['mtfOn','mtfOn'],['m1N','m1N',20],['m1Tf','m1Tf','1h'],['m2N','m2N',50],['m2Tf','m2Tf','4h'],['e3On','e3On'],['e3a','e3a',20],['e3b','e3b',50],['e3c','e3c',200],['nlOn','nlOn'],['nlN','nlN',35],['nlF','nlF',0.5,'free'],['nlSig','nlSig',true],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
  ['pcOn','prevClose',false],['bdyOn','bodyOn',true],['bdOn','borderOn',true],['wkOn','wickOn',true],['bdUp','upBorder',EDGE],['bdDn','dnBorder',EDGE],['wkUp','upWick',EDGE],['wkDn','dnWick',EDGE],
  ['prec','prec','default'],['tz','tz','local'],
  ['stShow','stShow',false],['stSym','stSym',true],['stOhlc','stOhlc',true],['stChg','stChg',true],['stVol','stVol',false],
@@ -1513,9 +1616,10 @@ function theme() {
   let s = $('darkCss'); if (!s) { s = document.createElement('style'); s.id = 'darkCss'; document.head.append(s); }
   s.textContent = cfg.dark ? 'body{background:#2a2e39;color:#d1d4dc}#top,#side,#bottom,#paper,dialog{background:#131722;color:#d1d4dc;border-color:#2a2e39}#top select,#symbol,#paper input,dialog input{background:#1e222d}#tplMenu{background:#1e222d;color:#d1d4dc;border-color:#2a2e39}#tplMenu hr{border-color:#2a2e39}button:hover{background:#2a2e39}#legend{color:#aaa}.sep{background:#2a2e39}#symChips button{background:#2a2e39;color:#d1d4dc}#symChips button.on{background:#d1d4dc;color:#131722}.symRow.act{background:#2a2e39}.symTag{background:#2a2e39;color:#d1d4dc}#nav button{background:#1e222d;color:#d1d4dc;border-color:#2a2e39}#nav button:hover{background:#2a2e39}#drawBar,#favBar,#favPick{background:#1e222d;color:#d1d4dc;border-color:#2a2e39}#favBar button:hover,#favPick div:hover{background:#2a2e39}#drDlg select,#drDlg textarea,#drDlg input,#drDlg .tg{border-color:#434651!important}.drTabs{border-color:#2a2e39}#drDlg .tg.on{background:#d1d4dc;color:#131722}kbd{background:#2a2e39}#kbDlg td{border-color:#2a2e39}#drawBar select{background:#2a2e39}#drawBar .sp{background:#2a2e39}' : '';
 }
+['mtfOn','m1Tf','m2Tf'].forEach(id => $(id).addEventListener('input', () => mtfFetch()));
 ['uniOn','uniTf'].forEach(id => $(id).addEventListener('input', () => uniFetch()));
 ['htfOn','htfTf','htfN'].forEach(id => $(id).addEventListener('input', () => { htfFetch(); if (cfg.htfOn) { right = Math.max(right, view.length - 1 + HTF_OFF + htfCount() * HTF_PITCH + 2); render(); } }));
-setInterval(() => { if (!document.hidden) { if (cfg.htfOn) htfFetch(); if (cfg.uniOn) uniFetch(true); } }, 15000);
+setInterval(() => { if (!document.hidden) { if (cfg.htfOn) htfFetch(); if (cfg.uniOn) uniFetch(true); else if (cfg.mtfOn) mtfFetch(true); } }, 15000);
 $('indBtn').onclick = () => $('indDlg').showModal();
 /* ---------- settings dialog ---------- */
 const TZLIST = [['UTC','UTC'],['America/New_York','New York'],['America/Chicago','Chicago'],['America/Denver','Denver'],['America/Los_Angeles','Los Angeles'],['America/Sao_Paulo','São Paulo'],['Europe/London','London'],['Europe/Paris','Paris'],['Europe/Berlin','Berlin'],['Europe/Athens','Athens'],['Europe/Istanbul','Istanbul'],['Europe/Moscow','Moscow'],['Asia/Dubai','Dubai'],['Asia/Karachi','Karachi'],['Asia/Kolkata','Kolkata'],['Asia/Bangkok','Bangkok'],['Asia/Shanghai','Shanghai'],['Asia/Hong_Kong','Hong Kong'],['Asia/Singapore','Singapore'],['Asia/Tokyo','Tokyo'],['Asia/Seoul','Seoul'],['Australia/Sydney','Sydney'],['Pacific/Auckland','Auckland']];
