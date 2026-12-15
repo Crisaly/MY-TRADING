@@ -83,6 +83,18 @@ body.sideHidden #side{display:none}
 #navTip kbd{background:#434651;border-color:#434651;color:#fff;margin-left:6px}
 /* favorites toolbar */
 #side button{position:relative}
+#side .magArr{position:absolute;right:-5px;top:0;bottom:0;width:13px;display:grid;place-items:center;font-size:15px;line-height:1;color:#787b86;border-radius:4px}
+#side .magArr:hover{background:#2962ff;color:#fff}
+#magMenu{position:fixed;z-index:60;min-width:230px;padding:6px;border-radius:10px;background:#fff;color:#131722;border:1px solid #e0e3eb;box-shadow:0 4px 18px #0003}
+#magMenu[hidden]{display:none}
+#magMenu button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:6px;text-align:left}
+#magMenu button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5}
+#magMenu button.on{background:#2962ff;color:#fff}
+#magMenu hr{border:0;border-top:1px solid #e0e3eb;margin:5px 4px}
+#magMenu label{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 10px;cursor:pointer}
+#magMenu input{width:18px;height:18px;margin:0}
+body.dark #magMenu{background:#1e222d;color:#d1d4dc;border-color:#2a2e39}
+body.dark #magMenu hr{border-color:#2a2e39}
 #side button.fav::after{content:"\2605";position:absolute;top:0;right:3px;font-size:9px;color:#f5a623}
 #favBar{position:absolute;z-index:6;display:flex;align-items:center;gap:1px;background:#fff;color:#131722;border:1px solid #e0e3eb;border-radius:10px;box-shadow:0 2px 14px #0003;padding:3px 6px 3px 2px;user-select:none}
 #favBar[hidden],#favPick[hidden]{display:none}
@@ -510,7 +522,8 @@ let barW = 18, right = 0, yAuto = true, yMin = 0, yMax = 1;   // right = bar ind
 let tool = 'cursor', draft = null, selected = null, hover = null, drag = null;
 let multi = [], invMag = false, altDown = false;
 const grp = () => multi.length > 1 ? multi.filter(d => drawings.includes(d)) : selected ? [selected] : [];
-let magnet = true, locked = false, hidden = false;
+let magnet = load('magnet', true), magMode = load('magMode', 'strong'), magInd = load('magInd', false), locked = false, hidden = false;
+const MAG_NEAR = 20;   // weak magnet: snaps only within this many pixels
 let drawings = [], undoS = [], redoS = [];
 let alerts = load('alerts', []), trades = load('trades', []);
 let bid = null, ask = null, lastPrice = {};
@@ -747,11 +760,28 @@ function straighten(p, ref) {   // Shift: make the segment ref -> p perfectly ho
   if (Math.abs(sx(p) - sx(ref)) > Math.abs(sy(p) - sy(ref))) p.p = ref.p; else p.t = ref.t;
   return p;
 }
+function indValues(i) {   // values of the indicator lines switched on, at bar i (for "Snap to indicators")
+  const out = [], add = arrs => { for (const v of arrs) if (v && Number.isFinite(v[i])) out.push(v[i]); };
+  if (cfg.smaOn) add([sma(view, cfg.smaN)]);
+  if (cfg.emaOn) add([ema(view, cfg.emaN)]);
+  if (cfg.gmmaOn) { const g = gmma(); add(g.S); add(g.L); }
+  if (cfg.e50On) add([ema(view, 50), ema(view, 200)]);
+  if (cfg.e3On) add([cfg.e3a, cfg.e3b, cfg.e3c].map(n => emaFull(view, Math.max(1, +n || 1), c => c.c)));
+  if (cfg.mtfOn) add([[cfg.m1Tf, cfg.m1N], [cfg.m2Tf, cfg.m2N]].map(([tf, n]) => mtfLine(HTFMAP[tf] || '1h', Math.max(2, +n || 2))));
+  if (cfg.nlOn) add([nonLag()]);
+  if (cfg.ribOn) add(rib().L);
+  if (cfg.tailsOn) for (const b of tails().bands) add([b.lo, b.hi]);
+  return out;
+}
 function pointAt(x, y) {
   let i = I(x), p = P(y);
   if ((magnet !== invMag) && view.length) {
-    i = Math.round(i); const c = view[i];
-    if (c) p = [c.o,c.h,c.l,c.c].reduce((a,b) => Math.abs(Y(b)-y) < Math.abs(Y(a)-y) ? b : a);   // strong magnet: no distance limit
+    const k = Math.round(i), c = view[k];
+    if (c) {
+      const vals = [c.o, c.h, c.l, c.c]; if (magInd) vals.push(...indValues(k));
+      const best = vals.reduce((a, b) => Math.abs(Y(b) - y) < Math.abs(Y(a) - y) ? b : a);
+      if (magMode === 'strong' || Math.abs(Y(best) - y) <= MAG_NEAR) { i = k; p = best; }
+    }
   }
   return {t: i2t(i), p};
 }
@@ -1584,10 +1614,37 @@ function paintSide() {
   document.querySelectorAll('#side button').forEach(b => { const t = b.dataset.t; b.classList.toggle('on', t === tool || (t==='@magnet'&&magnet) || (t==='@lock'&&locked) || (t==='@hide'&&hidden) || (t==='@fav'&&favOn)); b.classList.toggle('fav', favs.includes(t)); });
   document.querySelectorAll('#favBar [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tool));
 }
+/* magnet settings: the small arrow beside the magnet button (or right-click it) */
+const magBtn = document.querySelector('#side [data-t="@magnet"]');
+magBtn.insertAdjacentHTML('beforeend', '<span class="magArr" title="Magnet settings">›</span>');
+document.body.insertAdjacentHTML('beforeend', `<div id="magMenu" hidden>
+  <button data-mag="weak">${ic('<path d="M6 4v8a6 6 0 0012 0V4h-4v8a2 2 0 01-4 0V4z"/>')}Weak magnet</button>
+  <button data-mag="strong">${ic('<path d="M6 4v8a6 6 0 0012 0V4h-4v8a2 2 0 01-4 0V4zM6 8h4M14 8h4M9 21l1-2M14 19l1 2"/>')}Strong magnet</button>
+  <hr><label>Snap to indicators <input type="checkbox" id="magIndChk"></label></div>`);
+function paintMag() {
+  document.querySelectorAll('#magMenu [data-mag]').forEach(b => b.classList.toggle('on', magnet && b.dataset.mag === magMode));
+  $('magIndChk').checked = magInd;
+  save('magnet', magnet); save('magMode', magMode); save('magInd', magInd);
+}
+function magMenu(show) {
+  const m = $('magMenu'); m.hidden = !show; if (!show) return;
+  document.body.classList.toggle('dark', !!cfg.dark); paintMag();
+  const r = magBtn.getBoundingClientRect();
+  m.style.left = (r.right + 10) + 'px'; m.style.top = Math.max(6, Math.min(r.top, innerHeight - m.offsetHeight - 6)) + 'px';
+}
+$('magMenu').onclick = e => {
+  const b = e.target.closest('[data-mag]'); if (!b) return;
+  const same = magnet && magMode === b.dataset.mag;     // choosing the active one switches the magnet off
+  magMode = b.dataset.mag; magnet = !same; paintMag(); paintSide(); magMenu(false);
+};
+$('magIndChk').onchange = e => { magInd = e.target.checked; paintMag(); };
+addEventListener('pointerdown', e => { if (!$('magMenu').hidden && !e.target.closest('#magMenu, .magArr')) magMenu(false); }, true);
+addEventListener('keydown', e => { if (e.key === 'Escape') magMenu(false); });
+magBtn.addEventListener('contextmenu', e => { e.preventDefault(); magMenu(true); });
 function setTool(t, keepDraft) { tool = t; if (!keepDraft) draft = null; paintSide(); render(); }
 $('side').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const t = b.dataset.t;
-  if (t === '@magnet') magnet = !magnet;
+  if (t === '@magnet') { if (e.target.closest('.magArr')) return magMenu($('magMenu').hidden); magnet = !magnet; paintMag(); }
   else if (t === '@lock') locked = !locked;
   else if (t === '@hide') { hidden = !hidden; selected = null; }
   else if (t === '@fav') { favOn = !favOn; save('favOn', favOn); renderFav(); }
