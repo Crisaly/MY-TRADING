@@ -196,7 +196,7 @@ body.multi #top .keep.grow{display:block}
 #layPop .sy label{display:flex;align-items:center;gap:8px;padding:7px 8px;cursor:pointer;border-radius:6px;font-size:13px;text-transform:uppercase;letter-spacing:.3px}
 #layPop .sy label:hover{background:#f0f3fa}
 body.pane #top{padding:3px 6px}
-body.pane #top>*:not(#symbol):not(#tf):not(#ctype):not(#indBtn):not(#setBtn):not(.sep):not(.grow){display:none}
+body.pane #top>*:not(#symbol):not(#tf):not(#ctype):not(#rkBox):not(#indBtn):not(#setBtn):not(.sep):not(.grow){display:none}
 body.pane #paper,body.pane #bottom,body.pane #quote{display:none}
 body.pane #legend{top:8px}
 body.pane.tight #side{display:none}
@@ -220,7 +220,8 @@ body.domOn #dom{display:flex}
   <input id="symbol" list="symbols" value="BTCUSDT" aria-label="Symbol">
   <datalist id="symbols"><option>BTCUSDT<option>ETHUSDT<option>SOLUSDT<option>BNBUSDT<option>XRPUSDT<option>ADAUSDT<option>DOGEUSDT<option>LINKUSDT<option>AVAXUSDT<option>LTCUSDT</datalist>
   <select id="tf" aria-label="Timeframe"><option>1s<option>1m<option>3m<option>5m<option>15m<option>30m<option>1h<option>2h<option>4h<option value="1d" selected>D<option value="1w">W<option value="1M">M<option value="__c">+ Custom…</select>
-  <select id="ctype" aria-label="Chart type"><option value="candle">Candles<option value="hollow">Hollow<option value="bars">Bars<option value="line">Line<option value="heikin">Heikin Ashi<option value="footprint">Footprint</select>
+  <select id="ctype" aria-label="Chart type"><option value="candle">Candles<option value="hollow">Hollow<option value="bars">Bars<option value="line">Line<option value="heikin">Heikin Ashi<option value="renko">Renko<option value="footprint">Footprint</select>
+  <input id="rkBox" type="number" min="0" step="any" placeholder="Box: auto" title="Renko box size in price units. Leave empty for automatic (ATR 14)." aria-label="Renko box size" style="width:110px;display:none">
   <span class="sep"></span>
   <button id="indBtn">ƒx Indicators</button>
   <button id="alertBtn">⏰ Alert</button>
@@ -490,7 +491,7 @@ const PANE = (() => { const v = new URLSearchParams(location.search).get('pane')
 const CFGKEY = PANE ? 'cfg_p' + PANE : 'cfg';
 if (PANE != null) { document.body.classList.add('pane'); if (new URLSearchParams(location.search).get('tight')) document.body.classList.add('tight'); }
 const cfg = Object.assign({symbol:'BTCUSDT', tf:'1d', ctype:'candle', up:'#d6d6d6', dn:'#f29d38', grid:false, log:false, dark:false,
-  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
+  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', rkBox:0, prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
 /* timeframes: Binance-native intervals are fetched directly; any custom one (7s, 7m, 90m, 5h, 3d, 2w …) is built by aggregating a smaller native interval */
 const NATIVE = {'1s':1e3,'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'6h':216e5,'8h':288e5,'12h':432e5,'1d':864e5,'3d':2592e5,'1w':6048e5};
 const UNIT = {s:1e3, m:6e4, h:36e5, d:864e5, w:6048e5};
@@ -504,7 +505,7 @@ let liveTail = new Map();                                      // base candles o
 const REST = ['https://data-api.binance.vision','https://api.binance.com'];
 const WS = 'wss://data-stream.binance.vision/stream?streams=';
 
-let data = [], view = [], ws = null, gen = 0, retry = null;
+let data = [], ws = null, gen = 0, retry = null;
 let barW = 18, right = 0, yAuto = true, yMin = 0, yMax = 1;   // right = bar index at the right edge
 let tool = 'cursor', draft = null, selected = null, hover = null, drag = null;
 let multi = [], invMag = false, altDown = false;
@@ -584,7 +585,7 @@ function toast(text) { const t = $('toast'); t.textContent = text; t.style.displ
 let viewState = null;   // symbol + timeframe of the candles on screen
 /* like TradingView: changing the timeframe keeps the time window you were looking at (unless you were at the live edge) */
 function captureWindow() {
-  const n = view.length; if (!viewState || viewState.sym !== cfg.symbol || n < 2 || replay) return null;
+  const n = view.length; if (!viewState || viewState.sym !== cfg.symbol || n < 2 || replay || cfg.ctype === 'renko') return null;
   const os = TFMS[viewState.tf], iR = right, iL = I(0); if (iR >= n - 1) return null;   // at the live edge: stay there
   const at = i => i >= n - 1 ? view[n-1].t + (i - n + 1) * os : i <= 0 ? view[0].t + i * os : i2t(i);
   return {tR: at(iR), tL: at(iL)};
@@ -624,9 +625,9 @@ async function loadChart() {
       try {
         const f = await klinesTf(cfg.symbol, cfg.tf);
         if (g !== gen) return;
-        const n0 = data.length, atEdge = right >= n0 - 1, old = data.filter(x => x.t < f[0].t);
+        const n0 = view.length, atEdge = right >= n0 - 1, old = data.filter(x => x.t < f[0].t);
         data = old.concat(f); if (!replay) view = data;
-        if (atEdge) right += data.length - n0;
+        if (atEdge) right += view.length - n0;
         render();
       } catch { if (g === gen) { retry = setTimeout(() => resync(g), 3000); return; } }
     }
@@ -665,8 +666,11 @@ function connect(g) {
     if (m.k) {
       const k = m.k, last = data[data.length - 1], bar = isNative(cfg.tf) ? {t:k.t, o:+k.o, h:+k.h, l:+k.l, c:+k.c, v:+k.v} : aggBar(k, last);
       if (!bar) return;
+      const n0 = view.length, atEdge = !replay && right >= n0 - 1;
       if (last.t === bar.t) data[data.length - 1] = bar;
-      else if (bar.t > last.t) { data.push(bar); if (!replay && right >= data.length - 2) right++; }
+      else if (bar.t > last.t) data.push(bar);
+      else return;
+      if (atEdge) right += view.length - n0;
       if (PANE == null) checkAlerts(lastPrice[cfg.symbol], bar.c);
       lastPrice[cfg.symbol] = bar.c;
       updatePaper(); render();
@@ -710,7 +714,7 @@ async function loadOlder(pages = 1) {
     if (g !== gen) return;
     const d = candles.filter(c => c.t < data[0].t);
     if (empty) noMore = true;
-    if (d.length) { data = d.concat(data); view = data; right += d.length; if (drag && drag.right != null) drag.right += d.length; render(); uniFetch(); }
+    if (d.length) { const n0 = view.length; data = d.concat(data); view = data; const added = view.length - n0; right += added; if (drag && drag.right != null) drag.right += added; render(); uniFetch(); }
   } catch {}
   if (g === gen) loadingOld = false;
 }
@@ -890,7 +894,7 @@ async function uniFetch(quick) {
   } catch {}
 }
 function drawUni(first, last, edge) {
-  if (!cfg.uniOn || replay || uniD.sym !== cfg.symbol || uniD.iv !== uniIv() || !uniD.map || TFMS[uniD.iv] <= TFMS[cfg.tf]) return;
+  if (!cfg.uniOn || cfg.ctype === 'renko' || replay || uniD.sym !== cfg.symbol || uniD.iv !== uniIv() || !uniD.map || TFMS[uniD.iv] <= TFMS[cfg.tf]) return;
   const iv = uniD.iv, live = bucketOf ? uniBucket(data[data.length - 1].t, iv) : 0, px = data[data.length - 1].c, body = cfg.uniBody !== false, wick = cfg.uniWick !== false;
   const run = (i0, i1, c) => {
     const x1 = Math.floor(X(i0) - barW / 2), w = Math.ceil(X(i1) + barW / 2) - x1, up = c.c >= c.o;
@@ -970,6 +974,53 @@ function drawHTF(edge) {
 }
 function heikin(d) { let po, pc; return d.map((c,i) => { const hc = (c.o+c.h+c.l+c.c)/4, ho = i ? (po+pc)/2 : (c.o+c.c)/2; po = ho; pc = hc; return {t:c.t,o:ho,c:hc,h:Math.max(c.h,ho,hc),l:Math.min(c.l,ho,hc),v:c.v}; }); }
 
+/* ---------- Renko ----------
+   `view` is what the chart shows: the candles themselves, or (chart type Renko) bricks built from their closing prices.
+   Everything that reads `view` (indicators, drawings, crosshair, zoom) therefore works on bricks too. */
+let candles = [], rkMemo = null;
+const rkAuto = {};                       // symbol|timeframe -> automatic box size, fixed so bricks don't resize on every new candle
+function rkSize() {
+  if (+cfg.rkBox > 0) return +cfg.rkBox;
+  const key = cfg.symbol + '|' + cfg.tf; if (rkAuto[key]) return rkAuto[key];
+  const d = data.length > 1 ? data : candles; if (d.length < 2) return 0;
+  const from = Math.max(1, d.length - 15), to = Math.max(from + 1, d.length - 1); let sum = 0;   // ATR 14 of closed candles
+  for (let i = from; i < to; i++) sum += Math.max(d[i].h - d[i].l, Math.abs(d[i].h - d[i-1].c), Math.abs(d[i].l - d[i-1].c));
+  const size = +(sum / (to - from) || d[d.length - 1].c * .001).toPrecision(2);
+  if (d.length > 15) rkAuto[key] = size;
+  return size;
+}
+function renko(d) {   // a new brick each time the close moves one box further; turning round needs one extra box
+  let size = rkSize(); if (!d.length || !(size > 0)) return [];
+  let lo = d[0].c, hi = d[0].c; for (const c of d) { if (c.c < lo) lo = c.c; if (c.c > hi) hi = c.c; }
+  while ((hi - lo) / size > 20000) size *= 2;                     // a tiny box would create millions of bricks
+  const out = [], tidy = v => +v.toPrecision(12);
+  let top = Math.floor(d[0].c / size), bot = top, vol = 0;        // counted in whole boxes, so there is no rounding drift
+  d.forEach((c, si) => {
+    vol += c.v; let k = 0; const x = c.c / size + 1e-9;
+    const add = (a, b) => { const o = tidy(a * size), cl = tidy(b * size); out.push({t: c.t + k++, o, c: cl, h: Math.max(o, cl), l: Math.min(o, cl), v: vol, si}); vol = 0; };
+    while (x >= top + 1) { add(top, top + 1); bot = top; top++; }
+    while (c.c / size - 1e-9 <= bot - 1) { add(bot, bot - 1); top = bot; bot--; }
+  });
+  if (!out.length) { const c = d[d.length - 1], p = tidy(top * size); out.push({t: c.t, o: p, c: p, h: p, l: p, v: vol, si: d.length - 1}); }
+  return out;
+}
+Object.defineProperty(window, 'view', {
+  get() {
+    if (cfg.ctype !== 'renko') return candles;
+    const n = candles.length, first = candles[0], last = candles[n - 1], box = +cfg.rkBox || 0, m = rkMemo;
+    if (m && m.src === candles && m.n === n && m.first === first && m.last === last && m.box === box && m.sym === cfg.symbol && m.tf === cfg.tf) return m.bricks;
+    const bricks = renko(candles);
+    rkMemo = {src: candles, n, first, last, box, sym: cfg.symbol, tf: cfg.tf, bricks};
+    return bricks;
+  },
+  set(v) { candles = v; }
+});
+function setCtype(type) {
+  const was = cfg.ctype; cfg.ctype = $('ctype').value = type; rkPaint();
+  if ((was === 'renko') !== (type === 'renko') && view.length) { selected = draft = null; resetView(); }   // bricks have their own horizontal scale
+}
+function rkPaint() { $('rkBox').style.display = cfg.ctype === 'renko' ? '' : 'none'; $('rkBox').value = +cfg.rkBox > 0 ? cfg.rkBox : ''; }
+
 /* ---------- drawing the chart ---------- */
 let queued = false;
 function render() { if (!queued) { queued = true; requestAnimationFrame(paint); } }
@@ -981,7 +1032,7 @@ function tag(y, text, bg, sub) {
 }
 function niceStep(raw) { const m = 10 ** Math.floor(Math.log10(raw)); return [1,2,2.5,5,10].map(x => x*m).find(x => x >= raw); }
 function countdown() {
-  const last = data[data.length-1]; if (!last || replay) return '';
+  const last = data[data.length-1]; if (!last || replay || cfg.ctype === 'renko') return '';
   let end = last.t + TFMS[cfg.tf];
   if (cfg.tf === '1M') { const d = new Date(last.t); end = Date.UTC(d.getUTCFullYear(), d.getUTCMonth()+1, 1); }
   let s = Math.max(0, Math.floor((end - Date.now())/1000));
@@ -1042,7 +1093,7 @@ function paint() {
   drawUni(first, last, edge);
   if (cfg.ribOn && cfg.ribBg) { const r = rib(); for (let i = first; i <= last; i++) if (r.bg[i]) { ctx.fillStyle = r.bg[i]; ctx.fillRect(Math.floor(X(i) - barW / 2), 0, Math.ceil(barW) + 1, PH()); } }
   // candles
-  const bw = Math.max(1, Math.floor(barW*.72));
+  const bw = Math.max(1, Math.floor(barW * (cfg.ctype === 'renko' ? .9 : .72)));
   if (cfg.ctype === 'line') {
     ctx.strokeStyle = '#3562f6'; ctx.lineWidth = 2; ctx.beginPath();
     for (let i = first; i <= last; i++) i === first ? ctx.moveTo(X(i),Y(view[i].c)) : ctx.lineTo(X(i),Y(view[i].c));
@@ -1133,9 +1184,9 @@ function paint() {
     ctx.setLineDash([6,4]); ctx.strokeStyle = '#7e57c2'; line(0,Y(a.price),PW(),Y(a.price)); ctx.setLineDash([]); if (cfg.alLbl !== false) tag(Y(a.price), fmt(a.price), '#7e57c2');
   }
   for (const [y, tx, c] of POSTAGS) tag(y, tx, c);
-  const lc = view[view.length-1], ly = Y(lc.c);
+  const lc = view[view.length-1], lp = cfg.ctype === 'renko' ? candles[candles.length-1].c : lc.c, ly = Y(lp);   // Renko: the label still shows the real price
   if (cfg.lastLine !== false) { ctx.setLineDash([2,3]); ctx.strokeStyle = fg; line(0,ly,PW(),ly); ctx.setLineDash([]); }
-  if (cfg.lastLbl !== false) tag(ly, fmt(lc.c), cfg.dark ? '#555b69' : '#000', cfg.cdown !== false ? countdown() : undefined);
+  if (cfg.lastLbl !== false) tag(ly, fmt(lp), cfg.dark ? '#555b69' : '#000', cfg.cdown !== false ? countdown() : undefined);
   if (hover && hover.x < PW() && hover.y < PH()) {
     ctx.setLineDash([5,5]); ctx.strokeStyle = cfg.chC || '#8b909c'; const hx = X(Math.round(I(hover.x)));
     if (cfg.chOn !== false) line(hx,0,hx,PH()); if (cfg.chOn !== false) line(0,hover.y,PW(),hover.y); ctx.setLineDash([]);
@@ -1148,7 +1199,7 @@ function paint() {
   const hi = hover ? Math.round(I(hover.x)) : view.length-1, c = view[hi] || lc, ch = (c.c-c.o)/c.o*100;
   const stBase = !cfg.stShow ? '' : [cfg.stSym !== false ? `${cfg.symbol} · ${$('tf').selectedOptions[0].text}` : '', cfg.stOhlc !== false ? `O ${fmt(c.o)}  H ${fmt(c.h)}  L ${fmt(c.l)}  C ${fmt(c.c)}` : '', cfg.stChg !== false ? `(${ch>=0?'+':''}${ch.toFixed(2)}%)` : '', cfg.stVol ? `Vol ${fmtQ(c.v)}` : ''].filter(Boolean).join('  ');
   $('legend').textContent = (stBase
-    + (cfg.smaOn ? `  · SMA ${cfg.smaN}` : '') + (cfg.emaOn ? `  · EMA ${cfg.emaN}` : '') + (cfg.uniOn ? `  · UNIVERS ${cfg.uniTf}` : '') + (cfg.ribOn ? '  · MA Ribbon' : '') + (cfg.htfOn ? `  · A2 ${cfg.htfTf}` : '') + (cfg.tailsOn ? '  · A1 tails' : '') + (cfg.gmmaOn ? '  · GMMA' : '') + (cfg.e50On ? '  · EMA 50/200' : '') + (cfg.gmmaCol ? '  · GMMA colors' : '') + (replay ? '  · REPLAY' : '') + fpLegend(hi) + hmLegend()).replace(/^\s*·\s*/, '');
+    + (cfg.smaOn ? `  · SMA ${cfg.smaN}` : '') + (cfg.emaOn ? `  · EMA ${cfg.emaN}` : '') + (cfg.uniOn ? `  · UNIVERS ${cfg.uniTf}` : '') + (cfg.ribOn ? '  · MA Ribbon' : '') + (cfg.htfOn ? `  · A2 ${cfg.htfTf}` : '') + (cfg.tailsOn ? '  · A1 tails' : '') + (cfg.gmmaOn ? '  · GMMA' : '') + (cfg.e50On ? '  · EMA 50/200' : '') + (cfg.gmmaCol ? '  · GMMA colors' : '') + (cfg.ctype === 'renko' ? `  · Renko box ${+rkSize().toPrecision(12)}${+cfg.rkBox > 0 ? '' : ' (ATR)'}` : '') + (replay ? '  · REPLAY' : '') + fpLegend(hi) + hmLegend()).replace(/^\s*·\s*/, '');
   updateDrawBar();
 }
 
@@ -1588,7 +1639,8 @@ $('tfList').onclick = e => {
   if (d) { customTfs = customTfs.filter(x => x !== d); save('customTfs', customTfs); if (cfg.tf !== d) { const o = [...$('tf').options].find(x => x.value === d); if (o) o.remove(); } tfRefresh(); }
 };
 $('tf').onchange = e => { if (e.target.value === '__c') { e.target.value = cfg.tf; openTfDlg(); return; } setTf(e.target.value); };
-$('ctype').onchange = e => { cfg.ctype = e.target.value; saveCfg(); announce('ctype'); };
+$('ctype').onchange = e => { setCtype(e.target.value); saveCfg(); announce('ctype'); };
+$('rkBox').onchange = e => { cfg.rkBox = Math.max(0, +e.target.value || 0); rkPaint(); saveCfg(); selected = draft = null; if (view.length) resetView(); };
 $('undo').onclick = () => step(undoS, redoS);
 $('redo').onclick = () => step(redoS, undoS);
 const BINDS = [];
@@ -1688,15 +1740,16 @@ function beep() { try { const a = new AudioContext(), o = a.createOscillator(); 
 /* ---------- replay ---------- */
 $('replayBtn').onclick = () => { if (replay || !data.length) return; replay = {picking:true}; setTool('cursor'); toast('Tap a candle to start the replay from there'); };
 function startReplayAt(i) {
+  if (cfg.ctype === 'renko') { const b = view[Math.max(0, Math.min(view.length - 1, i))]; if (b) i = b.si; }   // brick -> the candle that made it
   i = Math.max(1, Math.min(data.length-2, i));
-  replay = {all:data.slice(), n:i+1, T:data[i].t + TFMS[cfg.tf], sym:cfg.symbol, part:false}; view = replay.all.slice(0, replay.n); $('replayCtl').hidden = false; right = i + PW()/barW*.3; yAuto = true; render();
+  replay = {all:data.slice(), n:i+1, T:data[i].t + TFMS[cfg.tf], sym:cfg.symbol, part:false}; view = replay.all.slice(0, replay.n); $('replayCtl').hidden = false; right = view.length - 1 + PW()/barW*.3; yAuto = true; render();
 }
 function replayStep() {
   if (!replay || replay.picking) return;
   const ms = TFMS[cfg.tf];
-  if (replay.part) { const c = replay.all[replay.n - 1]; view[view.length - 1] = c; replay.part = false; replay.T = c.t + ms; render(); return; }   // finish the candle that was only partly formed
+  if (replay.part) { const c = replay.all[replay.n - 1]; candles[candles.length - 1] = c; replay.part = false; replay.T = c.t + ms; render(); return; }   // finish the candle that was only partly formed
   if (replay.n >= replay.all.length) return pause();
-  const c = replay.all[replay.n++]; view.push(c); replay.T = c.t + ms; right++; render();
+  const c = replay.all[replay.n++], n0 = view.length; candles.push(c); replay.T = c.t + ms; right += view.length - n0; render();
 }
 /* keep the replay point when the timeframe changes: it is stored as a time, then rebuilt on the new timeframe */
 async function replayHistory(T, g) {      // make sure the new timeframe reaches back to the replay time
@@ -2248,7 +2301,7 @@ window.addEventListener('message', e => {   // inside a pane: receive synced val
   const m = e.data;
   if (m.what === 'symbol' && m.symbol !== cfg.symbol) { cfg.symbol = $('symbol').value = m.symbol; saveCfg(); loadChart(); }
   if (m.what === 'tf' && m.tf !== cfg.tf) { ensureTfOption(m.tf); cfg.tf = $('tf').value = m.tf; saveCfg(); loadChart(); }
-  if (m.what === 'ctype' && m.ctype !== cfg.ctype) { cfg.ctype = $('ctype').value = m.ctype; saveCfg(); }
+  if (m.what === 'ctype' && m.ctype !== cfg.ctype) { setCtype(m.ctype); saveCfg(); }
 });
 if (PANE == null) {
   // each layout: n panes, t = CSS grid-template-areas rows (same letter = same pane)
@@ -2739,7 +2792,7 @@ function tmBuild(first, last, stride, up, dn) {
 }
 function drawHM() {
   const per = tmPeriod(); if (view.length < per) return;
-  const key = [cfg.symbol, cfg.tf, per].join('|'); if (LTM.key !== key) { LTM.key = key; LTM.cache.clear(); }
+  const key = [cfg.symbol, cfg.tf, per, cfg.ctype === 'renko' ? 'r' + rkSize() : ''].join('|'); if (LTM.key !== key) { LTM.key = key; LTM.cache.clear(); }
   const up = tmRgb(cfg.hmUp || '#bd2b2b'), dn = tmRgb(cfg.hmDn || '#29b453'), n = view.length - 1, lb = view[n];
   const first = Math.max(per - 1, Math.floor(I(0)) - 1), last = Math.min(n, Math.ceil(right) + 1), stride = Math.max(1, Math.ceil(1.2 / barW));
   const ck = [yMin, yMax, barW, right, PW(), PH(), view.length, view[0].t, lb.c, lb.h, lb.l, lb.v, cfg.hmDepth, cfg.hmSens, cfg.hmUp, cfg.hmDn, cfg.hmHide, cfg.log, key].join('|');
@@ -2781,7 +2834,7 @@ setInterval(() => {
   $('clock').textContent = txt;
   render();
 }, 1000);
-ensureTfOption(cfg.tf); $('symbol').value = cfg.symbol; $('tf').value = cfg.tf; $('ctype').value = cfg.ctype;
+ensureTfOption(cfg.tf); $('symbol').value = cfg.symbol; $('tf').value = cfg.tf; $('ctype').value = cfg.ctype; rkPaint();
 theme(); paintSide(); updatePaper();
 W = $('wrap').clientWidth; H = $('wrap').clientHeight;
 loadChart();
