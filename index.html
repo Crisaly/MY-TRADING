@@ -44,6 +44,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.4;stroke
 .up{color:#089981}.dn{color:#e0484d}
 dialog{margin:auto;border:0;border-radius:12px;padding:18px;box-shadow:0 12px 48px #0004;width:min(340px,92vw)}
 dialog h3{margin-bottom:12px}
+dialog hr.indSep{border:0;border-top:1px solid #d0d3dc;margin:12px 0 4px}
+body.dark dialog hr.indSep{border-top-color:#3a3f4d}
 dialog label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:9px 0}
 dialog input:not([type=checkbox]):not([type=color]){border:1px solid #d1d4dc;border-radius:6px;padding:6px 8px;width:140px}
 dialog .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
@@ -376,35 +378,53 @@ body.domOn #dom{display:flex}
 
 <dialog id="indDlg"><form method="dialog"><h3>Indicators</h3>
   <label>Moving average (SMA) <input type="checkbox" id="smaOn"></label><label>SMA length <input type="number" id="smaN" value="50" min="2"></label>
+  <hr class="indSep">
   <label>Exponential average (EMA) <input type="checkbox" id="emaOn"></label><label>EMA length <input type="number" id="emaN" value="20" min="2"></label>
+  <hr class="indSep">
   <label>GMMA – 12 EMAs (green short / red long) <input type="checkbox" id="gmmaOn"></label>
   <label>EMA 50 / 200 <input type="checkbox" id="e50On"></label>
   <label>Color candles by GMMA strength <input type="checkbox" id="gmmaCol"></label>
+  <hr class="indSep">
   <label>UNIVERS – higher-timeframe candle behind the chart <input type="checkbox" id="uniOn"></label>
   <label>UNIVERS timeframe <select id="uniTf"><option>15m<option>30m<option>1h<option>2h<option>4h<option>6h<option>12h<option value="1D" selected>1D<option value="1W">1W<option value="1M">1M</select></label>
   <label>UNIVERS body <input type="checkbox" id="uniBody"></label><label>UNIVERS wicks <input type="checkbox" id="uniWick"></label>
+  <hr class="indSep">
   <label>Inside bars in red <input type="checkbox" id="insRed"></label>
+  <hr class="indSep">
   <label>MA Ribbon Pro – EMA 50 / 200 on low · close · high <input type="checkbox" id="ribOn"></label>
   <label>Ribbon background (bull / bear) <input type="checkbox" id="ribBg"></label>
   <label>Color candles by ribbon (lime / red) <input type="checkbox" id="ribCol"></label>
+  <hr class="indSep">
   <label>A2 candles – higher-timeframe candles on the right <input type="checkbox" id="htfOn"></label>
   <label>A2 timeframe <select id="htfTf"><option>5m<option>15m<option>30m<option>1h<option>2h<option>4h<option value="6h">6h<option>8h<option>12h<option value="1D">1D<option value="1W">1W<option value="1M">1M</select></label>
   <label>A2 candles shown <input type="number" id="htfN" value="6" min="2" max="20"></label>
+  <hr class="indSep">
   <label>A1 tails – EMA 72/89, 216/267, 360/445 <input type="checkbox" id="tailsOn"></label>
   <label>Tails background fill <input type="checkbox" id="tailsFill"></label>
+  <hr class="indSep">
   <label>2 EMA MTF – two EMAs from other timeframes <input type="checkbox" id="mtfOn"></label>
   <label>MTF EMA 1 length <input type="number" id="m1N" value="20" min="2"></label>
   <label>MTF EMA 1 timeframe <select id="m1Tf"><option>5m<option>15m<option>30m<option value="1h" selected>1h<option>2h<option>4h<option>6h<option>8h<option>12h<option value="1D">1D<option value="1W">1W</select></label>
   <label>MTF EMA 2 length <input type="number" id="m2N" value="50" min="2"></label>
   <label>MTF EMA 2 timeframe <select id="m2Tf"><option>5m<option>15m<option>30m<option value="1h">1h<option>2h<option value="4h" selected>4h<option>6h<option>8h<option>12h<option value="1D">1D<option value="1W">1W</select></label>
+  <hr class="indSep">
   <label>EMA 20 / 50 / 200 (blue / red / green) <input type="checkbox" id="e3On"></label>
   <label>EMA fast length <input type="number" id="e3a" value="20" min="1"></label>
   <label>EMA slow length <input type="number" id="e3b" value="50" min="1"></label>
   <label>EMA long length <input type="number" id="e3c" value="200" min="1"></label>
+  <hr class="indSep">
   <label>NonLagMA (lime up / red down) <input type="checkbox" id="nlOn"></label>
   <label>NonLagMA length <input type="number" id="nlN" value="35" min="1"></label>
   <label>NonLagMA filter <input type="number" id="nlF" value="0.5" min="0" step="0.1"></label>
   <label>NonLagMA BUY / SELL signals <input type="checkbox" id="nlSig"></label>
+  <hr class="indSep">
+  <label>Ichimoku Cloud <input type="checkbox" id="ichOn"></label>
+  <label>Ichimoku Conversion (Tenkan) length <input type="number" id="ichT" value="9" min="1"></label>
+  <label>Ichimoku Base (Kijun) length <input type="number" id="ichK" value="26" min="1"></label>
+  <label>Ichimoku Leading Span B length <input type="number" id="ichB" value="52" min="1"></label>
+  <label>Ichimoku Displacement <input type="number" id="ichD" value="26" min="1"></label>
+  <label>Ichimoku Lagging span (Chikou) <input type="checkbox" id="ichL"></label>
+  <hr class="indSep">
   <label>Volume <input type="checkbox" id="volOn"></label>
   <label>Volume profile (POC / VAH / VAL) <input type="checkbox" id="vpOn"></label>
   <label>Profile range <select id="vpMode"><option value="visible">Visible range<option value="session">Daily session (UTC)</select></label>
@@ -503,7 +523,7 @@ const PANE = (() => { const v = new URLSearchParams(location.search).get('pane')
 const CFGKEY = PANE ? 'cfg_p' + PANE : 'cfg';
 if (PANE != null) { document.body.classList.add('pane'); if (new URLSearchParams(location.search).get('tight')) document.body.classList.add('tight'); }
 const cfg = Object.assign({symbol:'BTCUSDT', tf:'1d', ctype:'candle', up:'#d6d6d6', dn:'#f29d38', grid:false, log:false, dark:false,
-  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', rkBox:0, prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
+  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, ichOn:false, ichT:9, ichK:26, ichB:52, ichD:26, ichL:true, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', rkBox:0, prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
 /* timeframes: Binance-native intervals are fetched directly; any custom one (7s, 7m, 90m, 5h, 3d, 2w …) is built by aggregating a smaller native interval */
 const NATIVE = {'1s':1e3,'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'6h':216e5,'8h':288e5,'12h':432e5,'1d':864e5,'3d':2592e5,'1w':6048e5};
 const UNIT = {s:1e3, m:6e4, h:36e5, d:864e5, w:6048e5};
@@ -668,7 +688,7 @@ async function loadBackTo(tL, g) {
     if (g === gen && data.length === before && !noMore && ++fails >= 3) break;
   }
 }
-function goLatest() { right = view.length - 1 + Math.max(5, PW() / barW * .4, cfg.htfOn ? HTF_OFF + htfCount() * HTF_PITCH + 2 : 0); yAuto = true; render(); }
+function goLatest() { right = view.length - 1 + Math.max(5, PW() / barW * .4, cfg.htfOn ? HTF_OFF + htfCount() * HTF_PITCH + 2 : 0, cfg.ichOn ? Math.max(1, +cfg.ichD || 26) + 2 : 0); yAuto = true; render(); }
 
 function connect(g) {
   const s = cfg.symbol.toLowerCase();
@@ -769,6 +789,7 @@ function indValues(i) {   // values of the indicator lines switched on, at bar i
   if (cfg.e3On) add([cfg.e3a, cfg.e3b, cfg.e3c].map(n => emaFull(view, Math.max(1, +n || 1), c => c.c)));
   if (cfg.mtfOn) add([[cfg.m1Tf, cfg.m1N], [cfg.m2Tf, cfg.m2N]].map(([tf, n]) => mtfLine(HTFMAP[tf] || '1h', Math.max(2, +n || 2))));
   if (cfg.nlOn) add([nonLag()]);
+  if (cfg.ichOn) { const c = ichi(); add([c.ten, c.kij, c.a, c.b]); }
   if (cfg.ribOn) add(rib().L);
   if (cfg.tailsOn) for (const b of tails().bands) add([b.lo, b.hi]);
   return out;
@@ -874,6 +895,29 @@ function mtfLine(iv, len) {   // one value per chart candle (null where unavaila
     else v[i] = lastOfBucket ? e[j] : (j > 0 ? e[j - 1] : null);   // closed candle: its value appears on its last chart candle
   }
   mtfMemo[iv + len] = {key, v}; return v;
+}
+/* Ichimoku Cloud: Tenkan / Kijun = middle of the highest high and lowest low over N bars; the two leading spans are drawn `disp` bars into the future, the lagging span is the close drawn `disp` bars back */
+let ichMemo = null;
+function ichi() {
+  const n = view.length, T = Math.max(1, +cfg.ichT || 9), K = Math.max(1, +cfg.ichK || 26), B = Math.max(1, +cfg.ichB || 52), D = Math.max(1, +cfg.ichD || 26);
+  const key = [n, n ? view[0].t + '|' + view[n-1].c + '|' + view[n-1].h + '|' + view[n-1].l : '', T, K, B, D].join('|');
+  if (ichMemo && ichMemo.key === key) return ichMemo;
+  const mid = len => view.map((_, i) => { if (i < len - 1) return null; let h = -Infinity, l = Infinity; for (let k = i - len + 1; k <= i; k++) { if (view[k].h > h) h = view[k].h; if (view[k].l < l) l = view[k].l; } return (h + l) / 2; });
+  const ten = mid(T), kij = mid(K), sb0 = mid(B), a = new Array(n + D).fill(null), b = new Array(n + D).fill(null), chi = new Array(n).fill(null);
+  for (let i = 0; i < n; i++) { if (ten[i] != null && kij[i] != null) a[i + D] = (ten[i] + kij[i]) / 2; b[i + D] = sb0[i]; if (i + D < n) chi[i] = view[i + D].c; }
+  return ichMemo = {key, D, ten, kij, a, b, chi};
+}
+function drawIchCloud(first, last) {   // tinted fill between the two leading spans: green while A is above B, red while below
+  const c = ichi(), f0 = Math.max(1, first - 1), l1 = Math.min(Math.ceil(right), view.length - 1 + c.D);
+  for (let i = f0; i <= l1; i++) {
+    const a0 = c.a[i-1], a1 = c.a[i], b0 = c.b[i-1], b1 = c.b[i]; if (a0 == null || a1 == null || b0 == null || b1 == null) continue;
+    const d0 = a0 - b0, d1 = a1 - b1, x0 = X(i - 1), x1 = X(i);
+    const quad = (xa, ya, xb, yb, xc, yc, xd, yd, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(xa, Y(ya)); ctx.lineTo(xb, Y(yb)); ctx.lineTo(xc, Y(yc)); ctx.lineTo(xd, Y(yd)); ctx.closePath(); ctx.fill(); };
+    const G = 'rgba(38,166,91,.22)', R = 'rgba(242,54,69,.22)';
+    if (d0 * d1 >= 0) quad(x0, a0, x1, a1, x1, b1, x0, b0, (d0 + d1 >= 0) ? G : R);
+    else { const f = d0 / (d0 - d1), xm = x0 + (x1 - x0) * f, pm = a0 + (a1 - a0) * f;   // the spans cross inside this step
+      quad(x0, a0, xm, pm, xm, pm, x0, b0, d0 > 0 ? G : R); quad(xm, pm, x1, a1, x1, b1, xm, pm, d1 > 0 ? G : R); }
+  }
 }
 /* NonLagMA (port of the Pine script: smoothed price -> EMA-style base -> only moves when the change beats the filter) */
 let nlMemo = null;
@@ -1122,6 +1166,7 @@ function paint() {
   }
   drawUni(first, last, edge);
   if (cfg.ribOn && cfg.ribBg) { const r = rib(); for (let i = first; i <= last; i++) if (r.bg[i]) { ctx.fillStyle = r.bg[i]; ctx.fillRect(Math.floor(X(i) - barW / 2), 0, Math.ceil(barW) + 1, PH()); } }
+  if (cfg.ichOn) drawIchCloud(first, last);
   // candles
   const bw = Math.max(1, Math.floor(barW * (cfg.ctype === 'renko' ? .9 : .72)));
   if (cfg.ctype === 'line') {
@@ -1153,6 +1198,16 @@ function paint() {
     for (const [n, col, w] of E) { const m = Math.max(1, +n || 1), v = emaFull(view, m, c => c.c); plotLines([v], col, w); } }
   if (cfg.mtfOn) for (const [tf, len, col] of [[cfg.m1Tf, cfg.m1N, '#ff9800'], [cfg.m2Tf, cfg.m2N, '#2962ff']]) {
     const v = mtfLine(HTFMAP[tf] || '1h', Math.max(2, +len || 2)); if (v) plotLines([v], col, 2);
+  }
+  if (cfg.ichOn) {
+    const c = ichi(), D = c.D;
+    plotLines([c.ten], '#2962ff', 1.4); plotLines([c.kij], '#b71c1c', 1.4);
+    if (cfg.ichL !== false) plotLines([c.chi], '#7e57c2', 1.2);
+    const lim = Math.min(Math.ceil(right), view.length - 1 + D);
+    for (const [v, col] of [[c.a, '#26a65b'], [c.b, '#e0484d']]) { ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.beginPath(); let pen = false;
+      for (let i = Math.max(0, first - 1); i <= lim; i++) { if (v[i] == null) { pen = false; continue; } pen ? ctx.lineTo(X(i), Y(v[i])) : ctx.moveTo(X(i), Y(v[i])); pen = true; }
+      ctx.stroke(); }
+    ctx.lineWidth = 1;
   }
   if (cfg.nlOn) {
     const v = nonLag(); ctx.lineWidth = 2;
@@ -1229,7 +1284,7 @@ function paint() {
   const hi = hover ? Math.round(I(hover.x)) : view.length-1, c = view[hi] || lc, ch = (c.c-c.o)/c.o*100;
   const stBase = !cfg.stShow ? '' : [cfg.stSym !== false ? `${cfg.symbol} · ${$('tf').selectedOptions[0].text}` : '', cfg.stOhlc !== false ? `O ${fmt(c.o)}  H ${fmt(c.h)}  L ${fmt(c.l)}  C ${fmt(c.c)}` : '', cfg.stChg !== false ? `(${ch>=0?'+':''}${ch.toFixed(2)}%)` : '', cfg.stVol ? `Vol ${fmtQ(c.v)}` : ''].filter(Boolean).join('  ');
   $('legend').textContent = (stBase
-    + (cfg.smaOn ? `  · SMA ${cfg.smaN}` : '') + (cfg.emaOn ? `  · EMA ${cfg.emaN}` : '') + (cfg.uniOn ? `  · UNIVERS ${cfg.uniTf}` : '') + (cfg.ribOn ? '  · MA Ribbon' : '') + (cfg.htfOn ? `  · A2 ${cfg.htfTf}` : '') + (cfg.tailsOn ? '  · A1 tails' : '') + (cfg.gmmaOn ? '  · GMMA' : '') + (cfg.e50On ? '  · EMA 50/200' : '') + (cfg.gmmaCol ? '  · GMMA colors' : '') + (cfg.ctype === 'renko' ? `  · Renko box ${+rkSize().toPrecision(12)}${+cfg.rkBox > 0 ? '' : ' (ATR)'}` : '') + (replay ? '  · REPLAY' : '') + fpLegend(hi) + hmLegend()).replace(/^\s*·\s*/, '');
+    + (cfg.smaOn ? `  · SMA ${cfg.smaN}` : '') + (cfg.emaOn ? `  · EMA ${cfg.emaN}` : '') + (cfg.uniOn ? `  · UNIVERS ${cfg.uniTf}` : '') + (cfg.ribOn ? '  · MA Ribbon' : '') + (cfg.ichOn ? `  · Ichimoku ${cfg.ichT}/${cfg.ichK}/${cfg.ichB}` : '') + (cfg.htfOn ? `  · A2 ${cfg.htfTf}` : '') + (cfg.tailsOn ? '  · A1 tails' : '') + (cfg.gmmaOn ? '  · GMMA' : '') + (cfg.e50On ? '  · EMA 50/200' : '') + (cfg.gmmaCol ? '  · GMMA colors' : '') + (cfg.ctype === 'renko' ? `  · Renko box ${+rkSize().toPrecision(12)}${+cfg.rkBox > 0 ? '' : ' (ATR)'}` : '') + (replay ? '  · REPLAY' : '') + fpLegend(hi) + hmLegend()).replace(/^\s*·\s*/, '');
   updateDrawBar();
 }
 
@@ -1712,7 +1767,7 @@ function bind(id, key, def, kind) {   // control <-> cfg[key]; def may be a func
   };
 }
 const EDGE = () => cfg.dark ? '#d1d4dc' : '#000000';
-[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['mtfOn','mtfOn'],['m1N','m1N',20],['m1Tf','m1Tf','1h'],['m2N','m2N',50],['m2Tf','m2Tf','4h'],['e3On','e3On'],['e3a','e3a',20],['e3b','e3b',50],['e3c','e3c',200],['nlOn','nlOn'],['nlN','nlN',35],['nlF','nlF',0.5,'free'],['nlSig','nlSig',true],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
+[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['mtfOn','mtfOn'],['m1N','m1N',20],['m1Tf','m1Tf','1h'],['m2N','m2N',50],['m2Tf','m2Tf','4h'],['e3On','e3On'],['e3a','e3a',20],['e3b','e3b',50],['e3c','e3c',200],['nlOn','nlOn'],['ichOn','ichOn'],['ichT','ichT',9],['ichK','ichK',26],['ichB','ichB',52],['ichD','ichD',26],['ichL','ichL',true],['nlN','nlN',35],['nlF','nlF',0.5,'free'],['nlSig','nlSig',true],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
  ['pcOn','prevClose',false],['bdyOn','bodyOn',true],['bdOn','borderOn',true],['wkOn','wickOn',true],['bdUp','upBorder',EDGE],['bdDn','dnBorder',EDGE],['wkUp','upWick',EDGE],['wkDn','dnWick',EDGE],
  ['prec','prec','default'],['tz','tz','local'],
  ['stShow','stShow',false],['stSym','stSym',true],['stOhlc','stOhlc',true],['stChg','stChg',true],['stVol','stVol',false],
