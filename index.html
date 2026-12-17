@@ -75,7 +75,7 @@ body.sideHidden #side{display:none}
 .symEx{margin-left:auto;font-size:13px;opacity:.75;white-space:nowrap}
 .symNote{padding:8px 14px;font-size:13px;opacity:.7}
 /* chart navigation (shows on hover) */
-#nav{position:absolute;z-index:5;left:calc((100% - 78px) / 2);transform:translateX(-50%);bottom:42px;display:flex;gap:6px;opacity:0;pointer-events:none;transition:opacity .15s}
+#nav{position:absolute;z-index:5;margin-bottom:var(--subh,0px);left:calc((100% - 78px) / 2);transform:translateX(-50%);bottom:42px;display:flex;gap:6px;opacity:0;pointer-events:none;transition:opacity .15s}
 #wrap:hover #nav,#nav:focus-within{opacity:1;pointer-events:auto}
 @media (hover:none){#nav{opacity:1;pointer-events:auto}}
 #nav button{width:34px;height:30px;padding:0;display:grid;place-items:center;background:#fff;color:#131722;border-radius:7px;box-shadow:0 1px 6px #0003;border:1px solid #e0e3eb}
@@ -425,6 +425,10 @@ body.domOn #dom{display:flex}
   <label>Ichimoku Displacement <input type="number" id="ichD" value="26" min="1"></label>
   <label>Ichimoku Lagging span (Chikou) <input type="checkbox" id="ichL"></label>
   <hr class="indSep">
+  <label>OBV – On Balance Volume (own pane under the chart) <input type="checkbox" id="obvOn"></label>
+  <label>OBV smoothing line (EMA) <input type="checkbox" id="obvSig"></label>
+  <label>OBV smoothing length <input type="number" id="obvN" value="20" min="2"></label>
+  <hr class="indSep">
   <label>Volume <input type="checkbox" id="volOn"></label>
   <label>Volume profile (POC / VAH / VAL) <input type="checkbox" id="vpOn"></label>
   <label>Profile range <select id="vpMode"><option value="visible">Visible range<option value="session">Daily session (UTC)</select></label>
@@ -523,7 +527,7 @@ const PANE = (() => { const v = new URLSearchParams(location.search).get('pane')
 const CFGKEY = PANE ? 'cfg_p' + PANE : 'cfg';
 if (PANE != null) { document.body.classList.add('pane'); if (new URLSearchParams(location.search).get('tight')) document.body.classList.add('tight'); }
 const cfg = Object.assign({symbol:'BTCUSDT', tf:'1d', ctype:'candle', up:'#d6d6d6', dn:'#f29d38', grid:false, log:false, dark:false,
-  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, ichOn:false, ichT:9, ichK:26, ichB:52, ichD:26, ichL:true, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', rkBox:0, prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
+  uniOn:false, uniTf:'1D', insRed:false, ribOn:false, ribBg:false, ribCol:false, htfOn:false, htfTf:'6h', htfN:6, tailsOn:false, mtfOn:false, m1N:20, m1Tf:'1h', m2N:50, m2Tf:'4h', e3On:false, e3a:20, e3b:50, e3c:200, obvOn:false, obvSig:true, obvN:20, ichOn:false, ichT:9, ichK:26, ichB:52, ichD:26, ichL:true, nlOn:false, nlN:35, nlF:0.5, nlSig:true, gmmaOn:false, e50On:false, gmmaCol:false, smaOn:false, smaN:50, emaOn:false, emaN:20, volOn:false, fpImb:3, fpStat:true, dom:false, hm:false, hmDepth:'Balanced Profile', hmSens:'Balanced', hmUp:'#bd2b2b', hmDn:'#29b453', hmHide:true, vpOn:false, vpMode:'visible', rkBox:0, prec:'default', tz:'local'}, load('cfg', {}), PANE ? load(CFGKEY, {}) : {});
 /* timeframes: Binance-native intervals are fetched directly; any custom one (7s, 7m, 90m, 5h, 3d, 2w …) is built by aggregating a smaller native interval */
 const NATIVE = {'1s':1e3,'1m':6e4,'3m':18e4,'5m':3e5,'15m':9e5,'30m':18e5,'1h':36e5,'2h':72e5,'4h':144e5,'6h':216e5,'8h':288e5,'12h':432e5,'1d':864e5,'3d':2592e5,'1w':6048e5};
 const UNIT = {s:1e3, m:6e4, h:36e5, d:864e5, w:6048e5};
@@ -554,7 +558,8 @@ let W = 0, H = 0;
 let AXW = load('axHide', false) ? 0 : 78;
 const AXH = 28;
 const defW = () => cfg.ctype === 'footprint' ? 90 : Math.max(6, Math.min(24, PW() / 70));
-const PW = () => W - AXW, PH = () => H - AXH;
+const SUBH = () => cfg.obvOn ? Math.max(70, Math.min(170, Math.round(H * .2))) : 0;   // height of the OBV pane
+const PW = () => W - AXW, PH = () => H - AXH - SUBH(), TAXY = () => H - AXH;
 
 /* ---------- data ---------- */
 const MAXLOAD = 300000;          // most candles kept per chart (≈3.5 days of 1s, 7 months of 1m, 8 years of 15m)
@@ -919,6 +924,40 @@ function drawIchCloud(first, last) {   // tinted fill between the two leading sp
       quad(x0, a0, xm, pm, xm, pm, x0, b0, d0 > 0 ? G : R); quad(xm, pm, x1, a1, x1, b1, xm, pm, d1 > 0 ? G : R); }
   }
 }
+/* OBV: running total of volume, added on up-closes and subtracted on down-closes (drawn in its own pane under the chart) */
+let obvMemo = null;
+function obvCalc() {
+  const n = view.length, N = Math.max(2, +cfg.obvN || 20);
+  const key = [n, n ? view[0].t + '|' + view[n-1].c + '|' + view[n-1].v : '', N].join('|');
+  if (obvMemo && obvMemo.key === key) return obvMemo;
+  const o = new Array(n); let acc = 0;
+  for (let i = 0; i < n; i++) { if (i) acc += view[i].c > view[i-1].c ? view[i].v : view[i].c < view[i-1].c ? -view[i].v : 0; o[i] = acc; }
+  return obvMemo = {key, o, e: ema(o.map(v => ({c: v})), N)};
+}
+function drawObv(first, last, fg, bg) {
+  const y0 = PH(), h = SUBH(), c = obvCalc(), pad = 8, edge = cfg.dark ? '#2a2e39' : '#e0e3eb';
+  ctx.fillStyle = bg; ctx.fillRect(0, y0 + 1, W, h - 1);
+  let lo = Infinity, hi = -Infinity; const sig = cfg.obvSig !== false;
+  for (let i = first; i <= last; i++) { for (const v of sig && c.e[i] != null ? [c.o[i], c.e[i]] : [c.o[i]]) { if (v < lo) lo = v; if (v > hi) hi = v; } }
+  if (!(hi >= lo)) return;
+  if (hi === lo) { hi += 1; lo -= 1; }
+  const oy = v => y0 + pad + (hi - v) / (hi - lo) * (h - pad * 2);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, y0 + 1, PW(), h - 1); ctx.clip();
+  if (cfg.grid) { ctx.strokeStyle = cfg.gridC || (cfg.dark ? '#242a38' : '#eef0f4'); line(0, oy((hi + lo) / 2), PW(), oy((hi + lo) / 2)); }
+  const zero = oy(0); if (zero > y0 && zero < y0 + h) { ctx.setLineDash([2, 4]); ctx.strokeStyle = cfg.dark ? '#555b69' : '#b2b5be'; line(0, zero, PW(), zero); ctx.setLineDash([]); }
+  const path = (v, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); let pen = false;
+    for (let i = Math.max(0, first - 1); i <= last; i++) { if (v[i] == null) continue; pen ? ctx.lineTo(X(i), oy(v[i])) : ctx.moveTo(X(i), oy(v[i])); pen = true; } ctx.stroke(); ctx.lineWidth = 1; };
+  if (sig) path(c.e, '#ff9800', 1.2);
+  path(c.o, '#2962ff', 1.6);
+  ctx.restore();
+  ctx.font = '12px -apple-system,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
+  ctx.fillText(fmtQ(Math.abs(hi)).replace(/^/, hi < 0 ? '-' : ''), PW() + 8, y0 + pad + 6); ctx.fillText(fmtQ(Math.abs(lo)).replace(/^/, lo < 0 ? '-' : ''), PW() + 8, y0 + h - pad - 6);
+  const lv = c.o[c.o.length - 1], ly = Math.max(y0 + 10, Math.min(y0 + h - 10, oy(lv)));
+  ctx.fillStyle = '#2962ff'; ctx.fillRect(PW(), ly - 10, AXW, 20); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText((lv < 0 ? '-' : '') + fmtQ(Math.abs(lv)), PW() + AXW / 2, ly);
+  const hv = hover && hover.x < PW() ? Math.max(0, Math.min(c.o.length - 1, Math.round(I(hover.x)))) : c.o.length - 1, ov = c.o[hv];
+  ctx.textAlign = 'left'; ctx.fillStyle = fg; ctx.fillText(`OBV${sig ? ' · EMA ' + (+cfg.obvN || 20) : ''}   ${ov < 0 ? '-' : ''}${fmtQ(Math.abs(ov))}`, 8, y0 + 12);
+  ctx.textBaseline = 'middle';
+}
 /* NonLagMA (port of the Pine script: smoothed price -> EMA-style base -> only moves when the change beats the filter) */
 let nlMemo = null;
 function nonLag() {
@@ -1115,6 +1154,7 @@ function countdown() {
 }
 function paint() {
   queued = false;
+  $('nav').style.setProperty('--subh', SUBH() + 'px');
   fpSync(); domSync(); domPaint();
   if (W < AXW + 20 || H < AXH + 20) { DB.hidden = true; return; }
   const fg = cfg.dark ? '#d1d4dc' : '#131722', bg = cfg.bgC || (cfg.dark ? '#131722' : '#fff'), edge = cfg.dark ? '#d1d4dc' : '#000', gridCol = cfg.gridC || (cfg.dark ? '#242a38' : '#eef0f4');
@@ -1147,7 +1187,7 @@ function paint() {
     if (cfg.tf === '1M') label = `${MON[p.m]} ${String(p.y).slice(2)}`;
     prev = p;
     if (cfg.grid) { ctx.strokeStyle = gridCol; line(x,0,x,PH()); }
-    if (x < PW()-20) { ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.fillText(label, x, PH()+14); }
+    if (x < PW()-20) { ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.fillText(label, x, TAXY()+14); }
   }
   if (cfg.daySep && !daily()) {   // dotted vertical line where a new day starts
     ctx.strokeStyle = cfg.daySepC || (cfg.dark ? '#555b69' : '#b2b5be'); ctx.setLineDash([2,4]); let pd = null;
@@ -1264,7 +1304,7 @@ function paint() {
   if (draft) drawShape(draft, true, fg);
   ctx.restore();
 
-  ctx.strokeStyle = cfg.dark ? '#2a2e39' : '#e0e3eb'; line(PW(),0,PW(),PH()); line(0,PH(),W,PH());
+  ctx.strokeStyle = cfg.dark ? '#2a2e39' : '#e0e3eb'; line(PW(),0,PW(),TAXY()); line(0,PH(),W,PH()); if (SUBH()) { line(0,TAXY(),W,TAXY()); drawObv(first, last, fg, bg); }
   if (cfg.alLines !== false) for (const a of alerts.filter(a => a.symbol === cfg.symbol)) {
     ctx.setLineDash([6,4]); ctx.strokeStyle = '#7e57c2'; line(0,Y(a.price),PW(),Y(a.price)); ctx.setLineDash([]); if (cfg.alLbl !== false) tag(Y(a.price), fmt(a.price), '#7e57c2');
   }
@@ -1272,13 +1312,14 @@ function paint() {
   const lc = view[view.length-1], lp = cfg.ctype === 'renko' ? candles[candles.length-1].c : lc.c, ly = Y(lp);   // Renko: the label still shows the real price
   if (cfg.lastLine !== false) { ctx.setLineDash([2,3]); ctx.strokeStyle = fg; line(0,ly,PW(),ly); ctx.setLineDash([]); }
   if (cfg.lastLbl !== false) tag(ly, fmt(lp), cfg.dark ? '#555b69' : '#000', cfg.cdown !== false ? countdown() : undefined);
-  if (hover && hover.x < PW() && hover.y < PH()) {
+  if (hover && hover.x < PW() && hover.y < TAXY()) {
+    const inMain = hover.y < PH();
     ctx.setLineDash([5,5]); ctx.strokeStyle = cfg.chC || '#8b909c'; const hx = X(Math.round(I(hover.x)));
-    if (cfg.chOn !== false) line(hx,0,hx,PH()); if (cfg.chOn !== false) line(0,hover.y,PW(),hover.y); ctx.setLineDash([]);
-    if (altDown) { ctx.fillStyle = 'rgba(41,98,255,.25)'; ctx.strokeStyle = '#2962ff'; ctx.beginPath(); ctx.arc(hover.x, hover.y, 14, 0, 7); ctx.fill(); ctx.stroke(); }
-    tag(hover.y, fmt(P(hover.y)), '#434651');
+    if (cfg.chOn !== false) line(hx,0,hx,TAXY()); if (cfg.chOn !== false) line(0,hover.y,PW(),hover.y); ctx.setLineDash([]);
+    if (altDown && inMain) { ctx.fillStyle = 'rgba(41,98,255,.25)'; ctx.strokeStyle = '#2962ff'; ctx.beginPath(); ctx.arc(hover.x, hover.y, 14, 0, 7); ctx.fill(); ctx.stroke(); }
+    if (inMain) tag(hover.y, fmt(P(hover.y)), '#434651');
     const s = fullDate(i2t(Math.round(I(hover.x)))), w = ctx.measureText(s).width + 16;
-    ctx.fillStyle = '#434651'; ctx.fillRect(hx-w/2, PH()+3, w, 22); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(s, hx, PH()+14);
+    ctx.fillStyle = '#434651'; ctx.fillRect(hx-w/2, TAXY()+3, w, 22); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(s, hx, TAXY()+14);
   }
   // legend
   const hi = hover ? Math.round(I(hover.x)) : view.length-1, c = view[hi] || lc, ch = (c.c-c.o)/c.o*100;
@@ -1516,7 +1557,8 @@ cv.addEventListener('pointerdown', e => {
   const m = pos(e); pointers.set(e.pointerId, m); hover = m;
   if (pointers.size === 2) { const [a,b] = [...pointers.values()]; pinch = {d:Math.hypot(a.x-b.x,a.y-b.y)||1, w:barW}; drag = null; if (draft && draft.type === 'brush') draft = null; return; }
   if (m.x > PW()) { drag = {mode:'yscale', y:m.y, a:tr(yMin), b:tr(yMax)}; yAuto = false; return; }
-  if (m.y > PH()) { drag = {mode:'xscale', x:m.x, w:barW}; return; }
+  if (m.y > TAXY()) { drag = {mode:'xscale', x:m.x, w:barW}; return; }
+  if (m.y > PH()) { drag = {mode:'pan', x:m.x, y:m.y, right, a:tr(yMin), b:tr(yMax), noY:true}; return; }   // OBV pane: drag sideways only
   if (replay && replay.picking) { startReplayAt(Math.round(I(m.x))); return; }
   if (tool === 'cursor' && e.shiftKey && !hidden && !(selected && handles(selected).some(([x,y]) => Math.hypot(x-m.x,y-m.y) < 12)) && !([...drawings].reverse().find(d => vis(d) && hit(d,m.x,m.y)))) setTool('measure');
   if (tool === 'cursor') {
@@ -1566,7 +1608,7 @@ cv.addEventListener('pointermove', e => {
   if (drag) {
     if (drag.mode === 'pan') {
       right = clampRight(drag.right - (m.x-drag.x)/barW);
-      if (!yAuto) { const k = (m.y-drag.y)/PH()*(drag.b-drag.a); yMin = itr(drag.a+k); yMax = itr(drag.b+k); }
+      if (!yAuto && !drag.noY) { const k = (m.y-drag.y)/PH()*(drag.b-drag.a); yMin = itr(drag.a+k); yMax = itr(drag.b+k); }
       if (I(0) < 30) loadOlder();
     } else if (drag.mode === 'yscale') { const mid = (drag.a+drag.b)/2, half = (drag.b-drag.a)/2*Math.exp((m.y-drag.y)/250); const lo = itr(mid-half); if (cfg.log || lo > 0) { yMin = lo; yMax = itr(mid+half); } }
     else if (drag.mode === 'xscale') barW = clampW(drag.w * Math.exp((m.x-drag.x)/200));
@@ -1592,7 +1634,7 @@ cv.addEventListener('pointermove', e => {
       } else s.pts[drag.h] = p;
     }
   }
-  cv.style.cursor = m.x > PW() ? 'ns-resize' : m.y > PH() ? 'ew-resize' : 'crosshair';
+  cv.style.cursor = m.x > PW() ? 'ns-resize' : m.y > TAXY() ? 'ew-resize' : m.y > PH() ? 'grab' : 'crosshair';
   render();
 });
 function endPointer(e) {
@@ -1767,7 +1809,7 @@ function bind(id, key, def, kind) {   // control <-> cfg[key]; def may be a func
   };
 }
 const EDGE = () => cfg.dark ? '#d1d4dc' : '#000000';
-[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['mtfOn','mtfOn'],['m1N','m1N',20],['m1Tf','m1Tf','1h'],['m2N','m2N',50],['m2Tf','m2Tf','4h'],['e3On','e3On'],['e3a','e3a',20],['e3b','e3b',50],['e3c','e3c',200],['nlOn','nlOn'],['ichOn','ichOn'],['ichT','ichT',9],['ichK','ichK',26],['ichB','ichB',52],['ichD','ichD',26],['ichL','ichL',true],['nlN','nlN',35],['nlF','nlF',0.5,'free'],['nlSig','nlSig',true],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
+[['uniOn','uniOn'],['uniTf','uniTf','1D'],['uniBody','uniBody',true],['uniWick','uniWick',true],['insRed','insRed'],['ribOn','ribOn'],['ribBg','ribBg'],['ribCol','ribCol'],['htfOn','htfOn'],['htfTf','htfTf','6h'],['htfN','htfN',6],['tailsOn','tailsOn'],['mtfOn','mtfOn'],['m1N','m1N',20],['m1Tf','m1Tf','1h'],['m2N','m2N',50],['m2Tf','m2Tf','4h'],['e3On','e3On'],['e3a','e3a',20],['e3b','e3b',50],['e3c','e3c',200],['nlOn','nlOn'],['ichOn','ichOn'],['obvOn','obvOn'],['obvSig','obvSig',true],['obvN','obvN',20],['ichT','ichT',9],['ichK','ichK',26],['ichB','ichB',52],['ichD','ichD',26],['ichL','ichL',true],['nlN','nlN',35],['nlF','nlF',0.5,'free'],['nlSig','nlSig',true],['tailsFill','tailsFill',true],['gmmaOn','gmmaOn'],['e50On','e50On'],['gmmaCol','gmmaCol'],['smaOn','smaOn'],['smaN','smaN'],['emaOn','emaOn'],['emaN','emaN'],['volOn','volOn'],['vpOn','vpOn'],['vpMode','vpMode'],['cUp','up'],['cDn','dn'],['grid','grid'],['logS','log'],['dark','dark'],['fpImb','fpImb'],['hmDepth','hmDepth'],['hmSens','hmSens'],['hmUp','hmUp'],['hmDn','hmDn'],['hmHide','hmHide'],['fpStat','fpStat'],
  ['pcOn','prevClose',false],['bdyOn','bodyOn',true],['bdOn','borderOn',true],['wkOn','wickOn',true],['bdUp','upBorder',EDGE],['bdDn','dnBorder',EDGE],['wkUp','upWick',EDGE],['wkDn','dnWick',EDGE],
  ['prec','prec','default'],['tz','tz','local'],
  ['stShow','stShow',false],['stSym','stSym',true],['stOhlc','stOhlc',true],['stChg','stChg',true],['stVol','stVol',false],
